@@ -42,7 +42,7 @@ export default function ImageGallery({ records, onChanged, onRegenerate, onPrevi
       {confirmDelete && (
         <Modal title="Delete this image?" onClose={() => setConfirmDelete(null)}>
           <p className="text-sm text-slate-600 leading-relaxed">
-            This removes the image from PixAi Studio's history. Choose what happens to the image file on this computer:
+            This removes the image from PixAi's history. Choose what happens to the image file on this computer:
           </p>
           <label className="flex items-start gap-2.5 mt-4 rounded-xl border border-line bg-navy px-3.5 py-3 cursor-pointer hover:border-slate-500 transition-colors">
             <input type="checkbox" className="mt-0.5" checked={deleteFileToo} onChange={(e) => setDeleteFileToo(e.target.checked)} />

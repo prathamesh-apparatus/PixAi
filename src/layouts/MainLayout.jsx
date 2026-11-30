@@ -1,6 +1,6 @@
 import React from 'react';
 import { Sparkles, History, Heart, Settings } from 'lucide-react';
-import { LogoMark } from '../components/Logo';
+import logoUrl from '../assets/pixai-logo.png';
 
 const NAV = [
   { key: 'create', label: 'Create', icon: Sparkles },
@@ -19,8 +19,8 @@ export default function MainLayout({ page, onNavigate, version, children }) {
     <div className="flex flex-col h-full overflow-hidden">
       <header className="h-11 flex items-center gap-2 px-3 shrink-0">
         <div className="flex items-center gap-1.5 shrink-0">
-          <LogoMark size={24} />
-          <span className="font-extrabold text-[15px] tracking-tight leading-none">Pix<span className="grad-text">Ai</span> <span className="text-[#14532d]">Studio</span></span>
+          <img src={logoUrl} alt="PixAi logo" className="w-6 h-6 rounded-full object-contain shrink-0" />
+          <span className="font-extrabold text-[15px] tracking-tight leading-none">Pix<span className="grad-text">Ai</span></span>
         </div>
         <nav className="flex items-center gap-1 ml-3 overflow-x-auto">
           {NAV.map((item) => {
