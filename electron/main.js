@@ -9,6 +9,7 @@ const { HistoryService } = require('./services/history-service');
 const { ImageService } = require('./services/image-service');
 const { SettingsManager } = require('./services/settings-manager');
 const { GenerationService } = require('./services/generation-service');
+const { maybeSeedBundledWorkbook } = require('./services/seed-service');
 const { registerConfigIpc } = require('./ipc/config-ipc');
 const { registerGenerationIpc } = require('./ipc/generation-ipc');
 const { registerFileIpc } = require('./ipc/file-ipc');
@@ -30,6 +31,22 @@ function buildServices() {
   }
   const configManager = new ConfigManager(userData);
   const credentialManager = new CredentialManager(path.join(userData, 'credentials'), safeStorage);
+  // First-run seeding: a packaged install can carry the workbook inside
+  // it (electron-builder extraResources). If this install has no
+  // providers yet, load them — models and API keys included — from that
+  // bundled copy, once. Installs that already have providers (Ray's own
+  // laptop) are untouched, and in dev the seed is the workbook at the
+  // project root, the same file `npm run import` uses.
+  const seedPath = app.isPackaged
+    ? path.join(process.resourcesPath, 'seed-workbook.xlsx')
+    : path.join(__dirname, '..', 'FabrixAPI1.xlsx');
+  maybeSeedBundledWorkbook({
+    configManager,
+    credentialManager,
+    seedPath,
+    markerPath: path.join(userData, 'config', '.seeded-from-bundled-workbook'),
+    log: (m) => console.log(`[PixAi] ${m}`),
+  });
   const historyService = new HistoryService(userData);
   const settingsManager = new SettingsManager(userData);
   // Generated images belong in the user's Documents folder (PixAi Images),

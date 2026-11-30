@@ -7,6 +7,15 @@ files:
   - dist/**
   - electron/**
   - package.json
+# The workbook rides INSIDE the installer (never committed to git —
+# *.xlsx is gitignored). On a fresh install the app loads providers,
+# models and API keys from it automatically on first run, so the person
+# installing it does not have to upload the Excel themselves. Keep
+# FabrixAPI1.xlsx in the project folder when building, as for
+# `npm run import`.
+extraResources:
+  - from: FabrixAPI1.xlsx
+    to: seed-workbook.xlsx
 win:
   target:
     - nsis
