@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, protocol, safeStorage, dialog, net } = require('electron');
+const { app, BrowserWindow, protocol, safeStorage, dialog, net, Menu } = require('electron');
 const { pathToFileURL } = require('url');
 const { ConfigManager } = require('./services/config-manager');
 const { CredentialManager } = require('./services/credential-manager');
@@ -100,6 +100,24 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  // An explicit menu WITH the standard Edit roles (Ray): without it,
+  // text-box shortcuts like Ctrl+Z / Ctrl+Shift+Z / Ctrl+C / Ctrl+V /
+  // Ctrl+A are not routed to inputs reliably on Windows. The bar itself
+  // stays hidden (autoHideMenuBar on the window) — only the keyboard
+  // behaviour matters here.
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' }, { role: 'redo' }, { type: 'separator' },
+        { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }],
+    },
+  ]));
   services = buildServices();
   registerImageProtocol(services.imageService.dir);
   const ctx = { ...services, getWindow: () => win };

@@ -124,6 +124,15 @@ describe('unavailable models are hidden (v14)', () => {
   });
 });
 
+describe('cartoon routing — klein is weak at cartoons', () => {
+  it('SDXL outranks klein for cartoon; klein stays strong for photoreal', () => {
+    const klein = M('k', 'black-forest-labs/flux.2-klein-4b');
+    const sdxl = M('s', 'image/generation/ovhcloud/stable-diffusion-xl-base-v10');
+    expect(qualityPrior(P('nvidia-nim-main', 'nvidia', []), klein, 'cartoon')).toBeLessThan(qualityPrior(P('edenai-main', 'edenai', []), sdxl, 'cartoon'));
+    expect(qualityPrior(P('nvidia-nim-main', 'nvidia', []), klein, 'photoreal')).toBeGreaterThan(0.8);
+  });
+});
+
 describe('outdated models — failed repeatedly, never succeeded', () => {
   it('a model with 2+ failures and 0 successes is skipped by Auto and unavailable in Manual', () => {
     const dead = M('dead', 'black-forest-labs/flux.2-klein-4b', { stats: { ok: 0, fail: 2, avgMs: 9000, byCategory: {} } });

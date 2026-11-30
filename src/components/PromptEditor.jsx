@@ -8,7 +8,7 @@ const EXAMPLES = [
   'Festive Diwali social media creative, marigold flowers and brass diyas on a deep navy background, elegant gold typography space at the top, premium look.',
 ];
 
-export default function PromptEditor({ value, onChange, history, compact = false, bare = false, minimal = false }) {
+export default function PromptEditor({ value, onChange, history, compact = false, bare = false, minimal = false, onSubmit }) {
   const toast = useToast();
   const [showExamples, setShowExamples] = useState(false);
   return (
@@ -22,7 +22,8 @@ export default function PromptEditor({ value, onChange, history, compact = false
         </div>
       </div>
       <textarea className={`input resize-y ${compact ? 'min-h-[72px]' : 'min-h-[110px]'} ${bare ? '!border-0 !bg-transparent !shadow-none focus:!shadow-none !px-1' : ''}`} placeholder="Describe the image you want to create... (tip: you can paste or drop an image right here)"
-        value={value} onChange={(e) => onChange(e.target.value)} maxLength={4000} />
+        value={value} onChange={(e) => onChange(e.target.value)} maxLength={4000}
+        onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); onSubmit && onSubmit(); } }} />
       <div className="flex justify-between mt-1">
         <div className="text-[11px] text-mute">
           {history && history.length > 0 && (

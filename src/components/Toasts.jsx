@@ -17,7 +17,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="fixed bottom-5 right-5 z-[100] space-y-2 w-[340px] max-w-[90vw]">
+      <div className="fixed top-5 right-5 z-[100] space-y-2 w-[340px] max-w-[90vw]">
         {toasts.map((t) => {
           const Icon = ICONS[t.kind] || Info;
           return (

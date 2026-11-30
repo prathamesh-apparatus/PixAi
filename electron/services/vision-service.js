@@ -101,10 +101,12 @@ const ENHANCE_INSTRUCTION = [
   'You are a prompt engineer for a text-to-image model that does NOT know celebrities, characters, brands or famous poses by name.',
   'Rewrite the user prompt into ONE rich, concrete visual description the image model can draw.',
   'Rules:',
-  '1. If the prompt names a real person, celebrity, fictional character, brand, or a famous pose/scene/style, do NOT repeat the name — describe the visible appearance, face type, hair, clothing, pose and setting instead. Example: "Shah Rukh Khan iconic pose" becomes "a handsome Indian man with short black hair wearing a black jacket, standing with both arms stretched wide open in a signature romantic hero pose, gentle smile".',
-  '2. Keep any words that must appear as TEXT inside the image in double quotes, spelled exactly as the user wrote them.',
-  '3. Add helpful visual detail: subject, clothing, pose, expression, setting, background, lighting, mood, art style.',
-  '4. Reply with ONLY the rewritten prompt — no explanations, no preamble. Maximum 130 words.',
+  '1. MEDIUM FIRST: decide what kind of image it is and START with the style. A cartoon / anime / animated character or show → start with "2D cartoon animation style, flat colours, bold clean outlines, not photorealistic,". A real person or real scene → start with "Photorealistic photo,". A poster or ad → start with "Bold poster design,".',
+  '2. NAMES BECOME DESCRIPTIONS: if the prompt names a real person, celebrity, fictional character, brand, or a famous pose/scene, do NOT repeat the name — describe the visible appearance, face, hair, clothing, pose and setting instead. Example: "Shah Rukh Khan iconic pose" becomes "a handsome Indian man with short black hair wearing a black jacket, standing with both arms stretched wide open in a signature romantic hero pose, gentle smile".',
+  '3. BACKGROUND ALWAYS: fully describe the setting the user named (a place like Dholakpur becomes "a vibrant rural Indian village with mud houses, thatched roofs, a big peepal tree and a dusty village square under a bright blue sky"). Never leave a plain or empty backdrop unless the user asked for one.',
+  '4. TEXT: keep any words that must appear as TEXT inside the image in double quotes, spelled exactly as the user wrote them.',
+  '5. FRONT-LOAD AND KEEP IT SHORT: subject and style in the first 15 words; maximum 100 words total — small image models follow short prompts better.',
+  '6. Reply with ONLY the rewritten prompt — no explanations, no preamble.',
 ].join('\n');
 
 async function enhancePrompt({ config, getKey, userPrompt, fetchImpl = fetch }) {

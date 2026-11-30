@@ -31,6 +31,23 @@ button, a, input, select, textarea { transition: all 0.22s cubic-bezier(0.4, 0, 
   border-radius: 0; /* sharp workspace corners (Ray) — only the gen box stays curved */
   background: linear-gradient(180deg, rgba(34, 197, 94, 0.05), rgba(255, 255, 255, 0) 42%), #ffffff;
 }
+/* The gen box (Ray): the one curved box in the app — an animated green
+   gradient border that flows slowly and glows stronger on focus. */
+.gen-box {
+  border-radius: 18px;
+  border: 1.5px solid transparent;
+  background: linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(120deg, #bbf7d0, #22c55e, #a3e635, #16a34a, #bbf7d0) border-box;
+  background-size: 100% 100%, 300% 100%;
+  animation: genBorderFlow 7s linear infinite;
+  box-shadow: 0 8px 28px -12px rgba(22, 163, 74, 0.35);
+  transition: box-shadow 0.3s ease;
+}
+.gen-box:focus-within {
+  animation-duration: 2.2s;
+  box-shadow: 0 12px 38px -10px rgba(22, 163, 74, 0.5);
+}
+@keyframes genBorderFlow { to { background-position: 0 0, 300% 0; } }
 .grad-text {
   background: linear-gradient(92deg, #4ade80, #16a34a 55%, #65a30d);
   -webkit-background-clip: text; background-clip: text; color: transparent;

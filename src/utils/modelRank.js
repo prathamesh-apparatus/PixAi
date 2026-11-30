@@ -89,9 +89,13 @@ export function classifyCategory(prompt, modeId = '') {
 
 const QUALITY_RULES = [
   { test: /recraft/i, scores: { 'poster-text': 0.95, cartoon: 0.8, photoreal: 0.75, product: 0.7, portrait: 0.7, general: 0.7 } },
+  // Klein models are small distilled FLUX.2 variants: fast and good at
+  // photos/portraits, but weak at cartoons and multi-element scenes —
+  // they render a cartoon character as a photoreal person (Ray's Bheem).
+  { test: /klein/i, scores: { photoreal: 0.85, product: 0.8, portrait: 0.8, general: 0.7, cartoon: 0.4, 'poster-text': 0.45 } },
   { test: /flux[-. ]?2|flux-2/i, scores: { photoreal: 0.9, product: 0.85, portrait: 0.85, general: 0.8, cartoon: 0.7, 'poster-text': 0.55 } },
   { test: /kontext/i, scores: { general: 0.45, photoreal: 0.45, product: 0.45, portrait: 0.45, cartoon: 0.45, 'poster-text': 0.4 } },
-  { test: /stable-diffusion|sdxl/i, scores: { cartoon: 0.8, general: 0.65, portrait: 0.65, photoreal: 0.6, product: 0.55, 'poster-text': 0.3 } },
+  { test: /stable-diffusion|sdxl/i, scores: { cartoon: 0.85, general: 0.65, portrait: 0.65, photoreal: 0.6, product: 0.55, 'poster-text': 0.3 } },
   { test: /lucid-origin|phoenix|leonardo/i, scores: { photoreal: 0.85, portrait: 0.85, product: 0.75, general: 0.75, cartoon: 0.6, 'poster-text': 0.4 } },
   { test: /seedream|gpt-image|gemini.*image|nano-?banana/i, scores: { 'poster-text': 0.85, general: 0.75, photoreal: 0.75, cartoon: 0.75, product: 0.75, portrait: 0.75 } },
   { test: /flux/i, scores: { photoreal: 0.8, product: 0.8, portrait: 0.75, general: 0.7, cartoon: 0.65, 'poster-text': 0.5 } },

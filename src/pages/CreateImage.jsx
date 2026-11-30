@@ -449,7 +449,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
               + add-images button left, send button right. Multiple images
               via +, Ctrl+V paste, or drag-and-drop (up to 4). */}
           <div>
-            <div className="rounded-[18px] border border-line bg-white shadow-sm px-3 pt-2 pb-2"
+            <div className="gen-box px-3 pt-2 pb-2"
               onPaste={handlePaste} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}>
               {refImages.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mb-1">
@@ -462,7 +462,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
                   ))}
                 </div>
               )}
-              <PromptEditor value={prompt} onChange={setPrompt} history={recent} compact bare minimal />
+              <PromptEditor value={prompt} onChange={setPrompt} history={recent} compact bare minimal onSubmit={generate} />
               <div className="flex items-center gap-2 mt-0.5">
                 <button className="w-8 h-8 rounded-full grid place-items-center border border-line bg-white text-[#23402c] hover:bg-panel transition-colors shrink-0"
                   title="Add reference images — add or paste up to 4" onClick={() => fileRef.current && fileRef.current.click()}>
@@ -471,7 +471,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
                 <span className="text-[11px] text-mute truncate">
                   {refImages.length
                     ? `${refImages.length} image${refImages.length > 1 ? 's' : ''} attached — a vision model turns them + your prompt into the generation prompt.`
-                    : 'Add or paste images to use them as reference.'}
+                    : 'Add or paste images as reference · Ctrl+Enter to generate.'}
                 </span>
                 <button onClick={busy ? cancel : generate} title={busy ? 'Stop generating' : 'Generate image'}
                   className="ml-auto w-10 h-10 rounded-full grid place-items-center text-white shadow-md shadow-green-600/25 transition-transform hover:scale-105 active:scale-95 shrink-0"
