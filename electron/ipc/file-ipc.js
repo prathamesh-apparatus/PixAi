@@ -1,6 +1,6 @@
 'use strict';
 const path = require('path');
-const { ipcMain, dialog, shell } = require('electron');
+const { ipcMain, dialog, shell, clipboard, nativeImage } = require('electron');
 const { str, id, obj } = require('../security');
 
 function registerFileIpc(ctx) {
@@ -39,6 +39,17 @@ function registerFileIpc(ctx) {
     if (res.canceled || !res.filePath) return { cancelled: true };
     imageService.copyTo(rec.image_path, res.filePath);
     return { ok: true, path: res.filePath };
+  });
+  // Copy the image itself to the system clipboard (Ray) — paste it
+  // anywhere (WhatsApp, Word, chat) with Ctrl+V.
+  ipcMain.handle('file:copyImage', (_e, payload) => {
+    obj(payload);
+    const rec = historyService.get(id(payload.recordId, 'recordId'));
+    if (!rec) throw new Error('That history record no longer exists.');
+    const img = nativeImage.createFromPath(rec.image_path);
+    if (img.isEmpty()) throw new Error('That image file could not be read.');
+    clipboard.writeImage(img);
+    return { ok: true };
   });
   ipcMain.handle('file:showInFolder', (_e, payload) => {
     obj(payload);

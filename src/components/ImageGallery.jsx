@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Heart, Download, Trash2, Copy, RefreshCw } from 'lucide-react';
+import { Heart, Download, Trash2, Copy, RefreshCw, Images } from 'lucide-react';
 import { api } from '../services/api';
 import { useToast } from './Toasts';
 import Modal from './Modal';
@@ -31,6 +31,7 @@ export default function ImageGallery({ records, onChanged, onRegenerate, onPrevi
                 </button>
                 <button className="btn-ghost !px-2 !py-1" title="Download" onClick={async () => { const x = await api.downloadImage(r.id); if (x.ok) toast('Image saved.', 'success'); }}><Download size={14} /></button>
                 <button className="btn-ghost !px-2 !py-1" title="Copy prompt" onClick={() => { navigator.clipboard.writeText(r.prompt); toast('Prompt copied.', 'success'); }}><Copy size={14} /></button>
+                <button className="btn-ghost !px-2 !py-1" title="Copy image — paste anywhere with Ctrl+V" onClick={async () => { const x = await api.copyImage(r.id); if (x && x.ok) toast('Image copied — paste it anywhere with Ctrl+V.', 'success'); else toast('Could not copy that image.', 'error'); }}><Images size={14} /></button>
                 <button className="btn-ghost !px-2 !py-1" title="Regenerate" onClick={() => onRegenerate && onRegenerate(r)}><RefreshCw size={14} /></button>
                 <button className="btn-ghost !px-2 !py-1 ml-auto" title="Delete" onClick={() => { setDeleteFileToo(false); setConfirmDelete(r); }}><Trash2 size={14} className="text-rose-300" /></button>
               </div>

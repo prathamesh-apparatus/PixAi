@@ -33,6 +33,7 @@ const api = {
   historyFavorite: (recordId) => ipcRenderer.invoke('history:favorite', { recordId }),
   historyClear: () => ipcRenderer.invoke('history:clear'),
   downloadImage: (recordId) => ipcRenderer.invoke('file:download', { recordId }),
+  copyImage: (recordId) => ipcRenderer.invoke('file:copyImage', { recordId }),
   showInFolder: (recordId) => ipcRenderer.invoke('file:showInFolder', { recordId }),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),

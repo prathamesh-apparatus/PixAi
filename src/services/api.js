@@ -39,6 +39,7 @@ export const api = bridge || {
   historyFavorite: fallback(null),
   historyClear: fallback({ ok: true }),
   downloadImage: fallback({ cancelled: true }),
+  copyImage: fallback({ ok: false }),
   showInFolder: fallback({ ok: true }),
   getSettings: fallback({}),
   setSettings: fallback({}),

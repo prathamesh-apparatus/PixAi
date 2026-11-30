@@ -91,6 +91,10 @@ export default function ImagePreview({ record, onRegenerate, onFavoriteChanged, 
           onClick={() => { navigator.clipboard.writeText(record.prompt); toast('Prompt copied.', 'success'); }}>
           <Copy size={15} /> <span className="text-xs font-medium">Prompt</span>
         </button>
+        <button className="pill hover:border-slate-500" title="Copy the image — paste it anywhere with Ctrl+V"
+          onClick={async () => { const r = await api.copyImage(record.id); if (r && r.ok) toast('Image copied — paste it anywhere with Ctrl+V.', 'success'); else toast('Could not copy that image.', 'error'); }}>
+          <ImageIcon size={15} /> <span className="text-xs font-medium">Copy image</span>
+        </button>
         <button className="pill hover:border-slate-500" title="Regenerate with the same prompt"
           onClick={() => onRegenerate && onRegenerate(record)}>
           <RefreshCw size={15} /> <span className="text-xs font-medium">Regenerate</span>

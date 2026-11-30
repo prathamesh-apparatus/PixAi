@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, RefreshCw, Download } from 'lucide-react';
+import { X, RefreshCw, Download, Images } from 'lucide-react';
 import { api } from '../services/api';
 import { useToast } from './Toasts';
 
@@ -31,6 +31,9 @@ export default function ImageViewer({ record, onClose, onRegenerate }) {
               <RefreshCw size={14} /> <span className="text-xs font-medium">Regenerate</span>
             </button>
           )}
+          <button className="pill hover:border-slate-500" onClick={async () => { const r = await api.copyImage(record.id); if (r && r.ok) toast('Image copied — paste it anywhere with Ctrl+V.', 'success'); else toast('Could not copy that image.', 'error'); }}>
+            <Images size={14} /> <span className="text-xs font-medium">Copy image</span>
+          </button>
           <button className="pill hover:border-slate-500" onClick={async () => { const r = await api.downloadImage(record.id); if (r.ok) toast('Image saved.', 'success'); }}>
             <Download size={14} /> <span className="text-xs font-medium">Download</span>
           </button>
