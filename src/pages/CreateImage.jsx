@@ -316,52 +316,96 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   function clearStage() { setStageRecord(null); setResult(null); }
 
   const stage = stageRecord || result;
-  // CapCut-style workspace (Ray's reference, in the green/white theme):
-  // tools panel on the left, stage + gen box in the centre, an Adjust
-  // panel on the right, and recent generations as a timeline strip along
-  // the bottom. Compact spacing throughout — no bulky gaps.
+  // CapCut workspace (Ray's reference images, green/white theme): a modes
+  // toolbar strip on top; Library (media grid) | Player (stage) | Details
+  // panels in the middle; the gen box under the Player; and a Timeline
+  // track of recent generations along the bottom. No sidebar anywhere.
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-1 lg:grid-cols-[168px_minmax(0,1fr)_262px] gap-3 items-start">
-        {/* LEFT — tools */}
-        <div className="card p-2.5 space-y-2.5">
-          <p className="label !mb-0 px-1">Tools</p>
-          <div className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0">
-            {MODES.map((m) => {
-              const Icon = MODE_ICONS[m.id] || Wand2;
-              const active = mode === m.id;
-              return (
-                <button key={m.id} onClick={() => setMode(m.id)}
-                  className={`flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 lg:w-full transition-all ${active ? 'text-white' : 'text-slate-600 hover:bg-panel hover:text-[#14532d]'}`}
-                  style={active ? { background: 'linear-gradient(135deg, #2fbf5a, #16a34a)', boxShadow: '0 6px 16px rgba(34,197,94,0.30)' } : undefined}>
-                  <Icon size={14} /> {m.label}
-                </button>
-              );
-            })}
+    <div className="flex flex-col gap-2.5">
+      {/* Toolbar strip — the modes, CapCut Media/Audio/Text style. */}
+      <div className="card px-2 py-1.5">
+        <div className="flex gap-1 overflow-x-auto">
+          {MODES.map((m) => {
+            const Icon = MODE_ICONS[m.id] || Wand2;
+            const active = mode === m.id;
+            return (
+              <button key={m.id} onClick={() => setMode(m.id)}
+                className={`flex flex-col items-center gap-0.5 px-3.5 py-1.5 rounded-xl min-w-[64px] shrink-0 transition-all ${active ? 'text-green-700 bg-green-500/10' : 'text-mute hover:text-[#14532d] hover:bg-panel'}`}>
+                <Icon size={16} className={active ? 'text-green-600' : ''} />
+                <span className="text-[10px] font-semibold leading-none">{m.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        {(modeDef.options || modeDef.usesBackgroundText || modeDef.hint) && (
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-line mt-1.5 pt-2 px-1 anim-fade">
+            {modeDef.options && modeDef.options.map((o) => (
+              <button key={o.id} onClick={() => setModeOption(o.id)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-all ${modeOption === o.id ? 'bg-green-500/15 text-green-700 ring-1 ring-green-500/50' : 'bg-white text-mute hover:text-[#14532d] ring-1 ring-line'}`}>
+                {o.label}
+              </button>
+            ))}
+            {modeDef.usesBackgroundText && (
+              <input className="input !w-[300px] !py-1.5" placeholder="Describe the background — e.g. sunset beach…"
+                value={backgroundText} onChange={(e) => setBackgroundText(e.target.value)} maxLength={500} />
+            )}
+            {modeDef.hint && <span className="text-[11px] text-mute">{modeDef.hint}</span>}
           </div>
-          {modeDef.options && (
-            <div className="flex flex-wrap gap-1.5 anim-fade">
-              {modeDef.options.map((o) => (
-                <button key={o.id} onClick={() => setModeOption(o.id)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-all ${modeOption === o.id ? 'bg-green-500/15 text-green-700 ring-1 ring-green-500/50' : 'bg-white text-mute hover:text-[#14532d] ring-1 ring-line'}`}>
-                  {o.label}
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-[288px_minmax(0,1fr)_288px] gap-2.5 items-start">
+        {/* LEFT — Library: recent generations as a media grid. */}
+        <div className="card p-3 hidden xl:block">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="font-semibold text-[13px]">Library</h3>
+            <span className="badge-mute">local</span>
+          </div>
+          {recent.length === 0 && <p className="text-xs text-mute leading-relaxed">Nothing generated yet. Your images will appear here as a media library.</p>}
+          {recent.length > 0 && (
+            <div className="grid grid-cols-2 gap-2">
+              {recent.slice(0, 8).map((r, i) => (
+                <button key={r.id} onClick={() => setStageRecord(r)} className="block text-left group anim-fade" title="Show on the Player">
+                  <div className="relative overflow-hidden ring-1 ring-line" style={{ borderRadius: 9 }}>
+                    <img src={api.imageUrl(r.image_path)} alt={r.prompt} className="w-full h-[86px] object-cover img-hover" loading="lazy" />
+                    <span className="absolute top-1 left-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-black/65 text-white">#{i + 1}</span>
+                    {r.favorite ? <span className="absolute top-1 right-1 text-rose-400 text-xs drop-shadow">♥</span> : null}
+                  </div>
+                  <span className="text-[10px] text-mute truncate block mt-1">{r.model_name}</span>
                 </button>
               ))}
             </div>
           )}
-          {modeDef.usesBackgroundText && (
-            <input className="input anim-fade" placeholder="Describe the background — e.g. sunset beach with palm trees…"
-              value={backgroundText} onChange={(e) => setBackgroundText(e.target.value)} maxLength={500} />
-          )}
-          {modeDef.hint && <p className="text-[11px] text-mute leading-relaxed px-0.5 anim-fade">{modeDef.hint}</p>}
         </div>
 
-        {/* CENTRE — stage + gen box */}
-        <div className="flex flex-col gap-3 min-w-0">
-          <ImagePreview record={stage} busy={busy} statusText={status} onRegenerate={regenerateRecord} onClear={clearStage} />
-          <div className="card p-3 space-y-2.5">
-            {/* Gen box: the reference chip and the prompt live in ONE box.
-                Ctrl+V pastes an image straight in; drag-and-drop works too. */}
+        {/* CENTRE — Player + gen box. */}
+        <div className="flex flex-col gap-2.5 min-w-0">
+          <div className="card px-3 pt-2.5 pb-3">
+            <div className="flex items-center justify-between mb-1.5">
+              <h3 className="font-semibold text-[13px]">Player</h3>
+              <span className="text-[11px] text-mute truncate ml-3">{busy ? 'Generating…' : (stage ? stage.model_name : 'No image yet')}</span>
+            </div>
+            <ImagePreview record={stage} busy={busy} statusText={status} onRegenerate={regenerateRecord} onClear={clearStage} bare />
+            <div className="flex items-center gap-2.5 pt-2.5 mt-1 border-t border-line">
+              <p className="text-[11px] text-mute truncate flex-1" title={lastUsed || ''}>
+                {selectionMode === 'manual'
+                  ? (manualModel ? `Manual test: ${manualModel.name}` : 'Manual: pick a provider + model in Details')
+                  : (lastUsed ? `Last: ${lastUsed}` : (freeOnly ? 'Free-Only ON — paid models are never called.' : 'Auto — best-scoring model first.'))}
+              </p>
+              {busy && (
+                <button className="btn-ghost !py-2.5" onClick={cancel}>
+                  <Square size={14} /> Cancel
+                </button>
+              )}
+              <button className="btn-primary !px-6 !py-2.5" onClick={generate} disabled={busy}>
+                <Wand2 size={15} /> {busy ? 'Generating…' : 'Generate Image'}
+              </button>
+            </div>
+          </div>
+
+          {/* Gen box: reference chip + prompt in ONE box; Ctrl+V paste and
+              drag-and-drop attach an image directly. */}
+          <div className="card p-3 space-y-2">
             <div className="flex items-start gap-2">
               <div className="flex-1 min-w-0 rounded-[16px] border border-line bg-white shadow-sm px-3 py-2"
                 onPaste={handlePaste} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}>
@@ -382,7 +426,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
               </button>
               <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pickRefImage} />
             </div>
-            {status && <p className={`text-xs ${busy ? 'text-mute' : 'text-rose-600'}`}>{status}</p>}
+            {status && !busy && <p className="text-xs text-rose-600">{status}</p>}
             {providers.length === 0 && (
               <div className="border border-amber-500/40 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-700" style={{ borderRadius: 14 }}>
                 No providers imported yet. Upload your workbook in <b>Settings → Providers &amp; models</b>, or run
@@ -393,9 +437,9 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
           </div>
         </div>
 
-        {/* RIGHT — adjust */}
+        {/* RIGHT — Details / Adjust. */}
         <div className="card p-3 space-y-3">
-          <p className="label !mb-0">Adjust</p>
+          <h3 className="font-semibold text-[13px]">Details</h3>
           <div>
             <label className="label">Style</label>
             <div className="flex flex-wrap gap-1.5">
@@ -459,48 +503,36 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
                   })}
                 </select>
               </div>
-              <p className="text-[11px] text-mute leading-relaxed">Manual test — exactly this model, no auto-switch.{manualModel && manualModel.vendorModelId ? ` Vendor ID: ${manualModel.vendorModelId}` : ''}{manualHidden > 0 ? ` ${manualHidden} unavailable / outdated model(s) are hidden — reset or delete them in Settings.` : ''}</p>
+              <p className="text-[11px] text-mute leading-relaxed">Manual test — exactly this model, no auto-switch.{manualHidden > 0 ? ` ${manualHidden} unavailable / outdated model(s) are hidden — reset or delete them in Settings.` : ''}</p>
             </div>
           )}
-          <div>
-            <label className="label">{selectionMode === 'manual' ? 'Testing' : 'Auto engine'}</label>
-            <p className="text-xs text-mute leading-relaxed" title={lastUsed || ''}>
-              {selectionMode === 'manual'
-                ? (manualModel ? manualModel.name : 'Pick a provider + model above.')
-                : (lastUsed ? `Last: ${lastUsed}` : (freeOnly ? 'Free-Only ON — best free model for this prompt first; paid models are never called.' : 'Best-scoring model for this prompt first — switches automatically if one fails.'))}
-            </p>
+          <div className="border-t border-line pt-2 space-y-1">
+            <div className="flex justify-between gap-3 text-xs py-0.5"><span className="text-mute">Mode</span><span className="font-semibold">{modeDef.label}</span></div>
+            <div className="flex justify-between gap-3 text-xs py-0.5"><span className="text-mute">Free-Only</span><span className="font-semibold">{freeOnly ? 'On' : 'Off'}</span></div>
+            <div className="flex justify-between gap-3 text-xs py-0.5"><span className="text-mute">Last model</span><span className="font-semibold truncate ml-4">{lastUsed || '—'}</span></div>
+            <div className="flex justify-between gap-3 text-xs py-0.5"><span className="text-mute">On stage</span><span className="font-semibold truncate ml-4">{stage ? stage.model_name : '—'}</span></div>
           </div>
-          <button className="btn-primary w-full !py-3" onClick={generate} disabled={busy}>
-            <Wand2 size={16} /> {busy ? 'Generating…' : 'Generate Image'}
-          </button>
-          {busy && (
-            <button className="btn-ghost w-full !py-2.5" onClick={cancel}>
-              <Square size={14} /> Cancel
-            </button>
-          )}
         </div>
       </div>
 
-      {/* BOTTOM — recent generations, timeline-style strip */}
+      {/* BOTTOM — Timeline: recent generations as one track of frames. */}
       <div className="card px-3 py-2.5">
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="font-semibold text-sm">Recent generations</h3>
-          <span className="badge-mute">local</span>
+        <div className="flex items-center justify-between mb-1.5">
+          <h3 className="font-semibold text-[13px]">Timeline</h3>
+          <span className="text-[11px] text-mute">Recent generations — click a frame to put it on the Player</span>
         </div>
-        {recent.length === 0 && <p className="text-xs text-mute leading-relaxed">Nothing generated yet. Your latest images will line up here, saved on this computer — click any of them to bring it back on stage.</p>}
+        <div className="h-[10px] rounded-sm mb-1.5" style={{ backgroundImage: 'repeating-linear-gradient(90deg, #cfe3cf 0 1px, transparent 1px 40px)' }} />
+        {recent.length === 0 && <p className="text-xs text-mute leading-relaxed py-1">No frames yet — your generations will line up here like a video track.</p>}
         {recent.length > 0 && (
-          <div className="flex gap-2.5 overflow-x-auto pb-1">
-            {recent.slice(0, 12).map((r, i) => (
-              <button key={r.id} onClick={() => setStageRecord(r)} className="block shrink-0 w-[148px] text-left group anim-fade" title="Show on stage">
-                <div className="relative overflow-hidden ring-1 ring-line" style={{ borderRadius: 10 }}>
-                  <img src={api.imageUrl(r.image_path)} alt={r.prompt} className="w-full h-[82px] object-cover img-hover" loading="lazy" />
-                  <span className="absolute top-1.5 left-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-black/65 text-white">#{i + 1}</span>
-                  {r.favorite ? <span className="absolute top-1.5 right-1.5 text-rose-400 text-xs drop-shadow">♥</span> : null}
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            {recent.slice(0, 14).map((r, i) => (
+              <button key={r.id} onClick={() => setStageRecord(r)} className="block shrink-0 w-[118px] text-left group anim-fade" title="Show on the Player">
+                <div className="relative overflow-hidden ring-1 ring-line" style={{ borderRadius: 7 }}>
+                  <img src={api.imageUrl(r.image_path)} alt={r.prompt} className="w-full h-[58px] object-cover img-hover" loading="lazy" />
+                  <span className="absolute top-1 left-1 text-[9px] font-bold px-1 py-px rounded bg-black/65 text-white">#{i + 1}</span>
+                  {r.favorite ? <span className="absolute top-1 right-1 text-rose-400 text-[10px] drop-shadow">♥</span> : null}
                 </div>
-                <div className="px-0.5 pt-1">
-                  <span className="text-[11px] font-semibold truncate block">{r.model_name}</span>
-                  <span className="text-[10px] text-mute truncate block">{r.prompt}</span>
-                </div>
+                <span className="text-[10px] text-mute truncate block mt-0.5">{r.model_name}</span>
               </button>
             ))}
           </div>

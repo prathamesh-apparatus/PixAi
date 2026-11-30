@@ -11,7 +11,6 @@ import { api, isDesktop } from './services/api';
 function Shell() {
   const toast = useToast();
   const [page, setPage] = useState('create');
-  const [collapsed, setCollapsed] = useState(false);
   const [config, setConfig] = useState({ providers: [] });
   const [settings, setSettings] = useState({});
   const [version, setVersion] = useState('1.0.0');
@@ -31,10 +30,9 @@ function Shell() {
   const regenerate = (record) => { setPrefill(record); setPage('create'); };
 
   return (
-    <MainLayout page={page} onNavigate={setPage} collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)}
-      providerName="" modelName="" version={version}>
+    <MainLayout page={page} onNavigate={setPage} version={version}>
       {!isDesktop && (
-        <div className="border border-line bg-panel px-4 py-2.5 text-xs text-mute mb-4" style={{ borderRadius: 14 }}>
+        <div className="border border-line bg-panel px-4 py-2.5 text-xs text-mute mb-2.5" style={{ borderRadius: 14 }}>
           Browser preview mode — run the desktop app for generation and history.
         </div>
       )}

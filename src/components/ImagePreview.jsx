@@ -7,7 +7,8 @@ import { useToast } from './Toasts';
 /** Centre stage: while generating, ONE fixed progress bar whose fill
  *  grows smoothly 0 → ~98% (the track never moves; nothing bounces);
  *  when generation finishes, the image itself fills this same stage box. */
-export default function ImagePreview({ record, onRegenerate, onFavoriteChanged, onClear, busy = false, statusText = '' }) {
+export default function ImagePreview({ record, onRegenerate, onFavoriteChanged, onClear, busy = false, statusText = '', bare = false }) {
+  const shell = bare ? '' : 'card';
   const toast = useToast();
   const [full, setFull] = useState(false);
   const [fav, setFav] = useState(false);
@@ -28,7 +29,7 @@ export default function ImagePreview({ record, onRegenerate, onFavoriteChanged, 
   if (busy) {
     const pct = Math.floor(progress);
     return (
-      <div className="card h-full min-h-[360px] flex flex-col items-center justify-center text-center p-6">
+      <div className={`${shell} h-full min-h-[360px] flex flex-col items-center justify-center text-center p-6`}>
         <p className="font-semibold text-sm">Generating your image…</p>
         {statusText && <p className="mt-1.5 text-xs text-mute">{statusText}</p>}
         <div className="w-[320px] max-w-full mt-6">
@@ -46,7 +47,7 @@ export default function ImagePreview({ record, onRegenerate, onFavoriteChanged, 
 
   if (!record) {
     return (
-      <div className="card h-full min-h-[340px] flex flex-col items-center justify-center text-center p-6">
+      <div className={`${shell} h-full min-h-[340px] flex flex-col items-center justify-center text-center p-6`}>
         <div className="w-12 h-12 flex items-center justify-center text-cy" style={{ borderRadius: 16, background: '#e4f5e4', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.7)' }}>
           <ImageIcon size={22} />
         </div>
@@ -56,7 +57,7 @@ export default function ImagePreview({ record, onRegenerate, onFavoriteChanged, 
   }
   const url = api.imageUrl(record.image_path);
   return (
-    <div className="card overflow-hidden anim-zoom">
+    <div className={`${shell} overflow-hidden anim-zoom`}>
       <div className="flex items-center gap-3 px-3.5 py-2.5 border-b border-line">
         <h3 className="font-semibold text-sm truncate flex-1">{record.model_name}</h3>
         <span className="badge-mute hidden sm:inline-flex">{new Date(record.created_at).toLocaleString()}</span>
