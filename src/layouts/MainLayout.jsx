@@ -20,7 +20,7 @@ export default function MainLayout({ page, onNavigate, version, children }) {
       <header className="h-11 flex items-center gap-2 px-3 shrink-0">
         <div className="flex items-center gap-1.5 shrink-0">
           <LogoMark size={24} />
-          <span className="font-extrabold text-[15px] tracking-tight leading-none">Pix<span className="grad-text">Ai</span></span>
+          <span className="font-extrabold text-[15px] tracking-tight leading-none">Pix<span className="grad-text">Ai</span> <span className="text-[#14532d]">Studio</span></span>
         </div>
         <nav className="flex items-center gap-1 ml-3 overflow-x-auto">
           {NAV.map((item) => {

@@ -85,7 +85,7 @@ function createWindow() {
     width: 1500, height: 950, minWidth: 1100, minHeight: 700,
     backgroundColor: '#0b0b0d',
     autoHideMenuBar: true,
-    title: 'PixAi — AI Creative Studio',
+    title: 'PixAi Studio',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

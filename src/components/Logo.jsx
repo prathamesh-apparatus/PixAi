@@ -8,7 +8,7 @@ import React from 'react';
  */
 export function LogoMark({ size = 38 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 76 72" fill="none" aria-label="PixAi logo" style={{ filter: 'drop-shadow(0 6px 14px rgba(124,58,237,0.35))' }}>
+    <svg width={size} height={size} viewBox="0 0 76 72" fill="none" aria-label="PixAi Studio logo" style={{ filter: 'drop-shadow(0 6px 14px rgba(124,58,237,0.35))' }}>
       <defs>
         <linearGradient id="px-back" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#38bdf8" />
