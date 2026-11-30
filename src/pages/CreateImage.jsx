@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Wand2, Square, Pencil, ChevronsUp, Sparkles, Shuffle, Image as ImageIcon, Clapperboard, Camera, Sun, Shirt, Paperclip, X, Send } from 'lucide-react';
+import { Wand2, Square, Pencil, ChevronsUp, Sparkles, Shuffle, Image as ImageIcon, Clapperboard, Camera, Sun, Shirt, Plus, X, Send } from 'lucide-react';
 import PromptEditor from '../components/PromptEditor';
 import ImagePreview from '../components/ImagePreview';
 import { api } from '../services/api';
@@ -8,6 +8,7 @@ import { rankCandidates, candidatesWithPreferred, priceClass, classifyCategory, 
 import { compilePrompt } from '../utils/promptCompiler';
 import { MODES, getMode, applyMode, ASPECTS, sizeForAspect } from '../utils/modes';
 
+const MAX_REF_IMAGES = 4; // reference images per generation (vision merges them)
 const AUTO_BUDGET_MS = 120000; // total wall-clock budget for one auto run
 const AUTO_MAX_MODELS = 6; // per image: only the best-scored few get a turn
 /** CapCut-style one-tap style presets — appended after the mode recipe. */
@@ -50,7 +51,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   const [mode, setMode] = useState('generate');
   const [modeOption, setModeOption] = useState('');
   const [backgroundText, setBackgroundText] = useState('');
-  const [refImage, setRefImage] = useState(null); // { dataUrl, name }
+  const [refImages, setRefImages] = useState([]); // [{ dataUrl, name }] — up to MAX_REF_IMAGES
   const [aspect, setAspect] = useState('Auto');
   const [stylePreset, setStylePreset] = useState('none');
   const [count, setCount] = useState(1);
@@ -128,41 +129,49 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [providerId, manualProviders.map((p) => p.id).join(',')]);
 
-  /** One loader for every way a reference image can arrive: the clip
-   *  button, Ctrl+V paste, and drag-and-drop onto the gen box. */
+  /** One loader for every way reference images can arrive: the + button,
+   *  Ctrl+V paste, and drag-and-drop onto the gen box. Multiple images are
+   *  supported — each becomes a chip in the gen box (Ray's reference UI). */
   function loadRefFile(f) {
     if (!f) return;
     if (!/^image\//.test(f.type)) { toast('That is not an image file.', 'warn'); return; }
     if (f.size > 8 * 1024 * 1024) { toast('Reference image is too large — please use one under 8 MB.', 'warn'); return; }
     const reader = new FileReader();
-    reader.onload = () => setRefImage({ dataUrl: String(reader.result), name: f.name || 'pasted-image.png' });
+    reader.onload = () => setRefImages((cur) => (cur.length >= MAX_REF_IMAGES
+      ? cur
+      : [...cur, { dataUrl: String(reader.result), name: f.name || 'pasted-image.png' }]));
     reader.onerror = () => toast('Could not read that image file.', 'error');
     reader.readAsDataURL(f);
   }
 
-  function pickRefImage(e) {
-    const f = e.target.files && e.target.files[0];
-    e.target.value = '';
-    loadRefFile(f);
+  function removeRefImage(i) {
+    setRefImages((cur) => cur.filter((_, idx) => idx !== i));
   }
 
-  /** Ctrl+V with an image on the clipboard attaches it as the reference —
-   *  the Perplexity/Gemini gen-box behaviour. Plain text paste is untouched. */
+  function pickRefImage(e) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    files.forEach(loadRefFile);
+  }
+
+  /** Ctrl+V with images on the clipboard attaches them all as references.
+   *  Plain text paste is untouched. */
   function handlePaste(e) {
     const items = (e.clipboardData && e.clipboardData.items) || [];
+    let attached = false;
     for (const it of items) {
       if (it.type && it.type.startsWith('image/')) {
-        e.preventDefault();
         loadRefFile(it.getAsFile());
-        return;
+        attached = true;
       }
     }
+    if (attached) e.preventDefault();
   }
 
   function handleDrop(e) {
     e.preventDefault();
-    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f) loadRefFile(f);
+    const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+    files.forEach(loadRefFile);
   }
 
   /** Try candidates in scored order until one generates. Each attempt is
@@ -268,24 +277,24 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
 
   async function generate() {
     if (busy) return;
-    if (!prompt.trim() && !refImage) { toast('Write a prompt first.', 'warn'); return; }
-    if (mode === 'edit' && !refImage) { toast('Edit mode needs a reference image — attach one with the clip button.', 'warn'); return; }
+    if (!prompt.trim() && !refImages.length) { toast('Write a prompt first.', 'warn'); return; }
+    if (mode === 'edit' && !refImages.length) { toast('Edit mode needs a reference image — add one with the + button in the gen box.', 'warn'); return; }
     if (selectionMode === 'manual' && (!manualProvider || !manualModel)) { toast('In Manual mode, select a provider and a model to test first.', 'warn'); return; }
     setBusy(true); cancelRef.current = false; setStatus('');
     try {
       let basePrompt = prompt;
-      if (refImage) {
-        setStatus('Reading your reference image…');
-        const v = await api.describeReference({ imageDataUrl: refImage.dataUrl, prompt, mode: mode === 'edit' ? 'edit' : 'describe' });
+      if (refImages.length) {
+        setStatus(refImages.length > 1 ? `Reading your ${refImages.length} reference images…` : 'Reading your reference image…');
+        const v = await api.describeReference({ imageDataUrls: refImages.map((r) => r.dataUrl), prompt, mode: mode === 'edit' ? 'edit' : 'describe' });
         if (!v.ok) { toast(v.error || 'Could not read the reference image.', 'error'); if (v.diagnostic) setStatus(`Diagnostic: ${v.diagnostic}`); return; }
         basePrompt = v.prompt;
-        toast(`Prompt built from your reference image by ${v.visionModelName}.`, 'info');
+        toast(`Prompt built from your ${refImages.length > 1 ? `${refImages.length} reference images` : 'reference image'} by ${v.visionModelName}.`, 'info');
       }
       // Prompt understanding (Ray): image models don't know names — a chat
       // model first rewrites the prompt into a visual description ("Shah
       // Rukh Khan iconic pose" → the actual arms-wide pose described).
       // Silent fallback to the user's exact words if no chat model answers.
-      if (!refImage && (!settings || settings.enhancePrompt !== false)) {
+      if (!refImages.length && (!settings || settings.enhancePrompt !== false)) {
         setStatus('Understanding your prompt…');
         const en = await api.enhancePrompt(basePrompt).catch(() => null);
         if (en && en.ok && en.prompt) {
@@ -431,41 +440,46 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
             <ImagePreview record={stage} busy={busy} statusText={status} onRegenerate={regenerateRecord} onClear={clearStage} bare />
           </div>
 
-          {/* Gen box: reference chip + prompt in ONE box; Ctrl+V paste and
-              drag-and-drop attach an image directly. */}
-          <div className="card p-2.5 space-y-2">
-            <div className="flex items-start gap-2">
-              <div className="flex-1 min-w-0 rounded-[16px] border border-line bg-white shadow-sm px-3 py-2"
-                onPaste={handlePaste} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}>
-                {refImage && (
-                  <div className="flex items-center gap-2.5 rounded-xl bg-panel border border-line px-2.5 py-1.5 mb-1.5 anim-fade">
-                    <img src={refImage.dataUrl} alt="Reference" className="w-9 h-9 rounded-lg object-cover ring-1 ring-line" />
-                    <div className="min-w-0 flex-1">
-                      <span className="text-xs font-semibold block truncate">Reference image</span>
-                      <span className="text-[11px] text-mute block truncate">{refImage.name} — a vision model turns it + your prompt into the generation prompt.</span>
-                    </div>
-                    <button className="btn-ghost !p-1.5" title="Remove reference image" onClick={() => setRefImage(null)}><X size={14} /></button>
-                  </div>
-                )}
-                <PromptEditor value={prompt} onChange={setPrompt} history={recent} compact bare />
-              </div>
-              <div className="flex flex-col gap-2 shrink-0">
-                <button className="btn-ghost !px-3 !py-2.5" title="Attach a reference image (or paste / drop it into the box)" onClick={() => fileRef.current && fileRef.current.click()}>
-                  <Paperclip size={15} />
+          {/* Gen box (Ray's reference): attached images as chips at the
+              top INSIDE the box, the prompt under them, and a bottom row —
+              + add-images button left, send button right. Multiple images
+              via +, Ctrl+V paste, or drag-and-drop (up to 4). */}
+          <div>
+            <div className="rounded-[18px] border border-line bg-white shadow-sm px-3 pt-2 pb-2"
+              onPaste={handlePaste} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}>
+              {refImages.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-1">
+                  {refImages.map((r, i) => (
+                    <span key={`${r.name}-${i}`} className="inline-flex items-center gap-1.5 rounded-full bg-panel border border-line pl-1 pr-1.5 py-1 anim-fade">
+                      <img src={r.dataUrl} alt={r.name} className="w-5 h-5 rounded-full object-cover" />
+                      <span className="text-[11px] font-medium max-w-[90px] truncate">{r.name}</span>
+                      <button className="text-mute hover:text-rose-600 transition-colors" title="Remove this image" onClick={() => removeRefImage(i)}><X size={12} /></button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <PromptEditor value={prompt} onChange={setPrompt} history={recent} compact bare minimal />
+              <div className="flex items-center gap-2 mt-0.5">
+                <button className="w-8 h-8 rounded-full grid place-items-center border border-line bg-white text-[#23402c] hover:bg-panel transition-colors shrink-0"
+                  title="Add reference images — add or paste up to 4" onClick={() => fileRef.current && fileRef.current.click()}>
+                  <Plus size={16} />
                 </button>
-                {/* Icon-only Generate, inside the gen box (Ray): sparkles to
-                    generate; while busy it becomes the stop button. */}
+                <span className="text-[11px] text-mute truncate">
+                  {refImages.length
+                    ? `${refImages.length} image${refImages.length > 1 ? 's' : ''} attached — a vision model turns them + your prompt into the generation prompt.`
+                    : 'Add or paste images to use them as reference.'}
+                </span>
                 <button onClick={busy ? cancel : generate} title={busy ? 'Stop generating' : 'Generate image'}
-                  className="mt-auto w-10 h-10 rounded-full grid place-items-center text-white shadow-md shadow-green-600/25 transition-transform hover:scale-105 active:scale-95"
+                  className="ml-auto w-10 h-10 rounded-full grid place-items-center text-white shadow-md shadow-green-600/25 transition-transform hover:scale-105 active:scale-95 shrink-0"
                   style={{ background: 'linear-gradient(135deg, #2fbf5a, #16a34a)' }}>
                   {busy ? <Square size={15} /> : <Send size={16} />}
                 </button>
               </div>
-              <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pickRefImage} />
+              <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={pickRefImage} />
             </div>
-            {status && !busy && <p className="text-xs text-rose-600">{status}</p>}
+            {status && !busy && <p className="text-xs text-rose-600 mt-1.5">{status}</p>}
             {providers.length === 0 && (
-              <div className="border border-amber-500/40 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-700" style={{ borderRadius: 14 }}>
+              <div className="border border-amber-500/40 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-700 mt-2" style={{ borderRadius: 14 }}>
                 No providers imported yet. Upload your workbook in <b>Settings → Providers &amp; models</b>, or run
                 <span className="block font-mono text-xs mt-1">npm run import -- .\FabrixAPI1.xlsx</span>
                 then restart the app to start generating.

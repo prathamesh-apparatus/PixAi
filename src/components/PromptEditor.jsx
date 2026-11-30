@@ -8,13 +8,13 @@ const EXAMPLES = [
   'Festive Diwali social media creative, marigold flowers and brass diyas on a deep navy background, elegant gold typography space at the top, premium look.',
 ];
 
-export default function PromptEditor({ value, onChange, history, compact = false, bare = false }) {
+export default function PromptEditor({ value, onChange, history, compact = false, bare = false, minimal = false }) {
   const toast = useToast();
   const [showExamples, setShowExamples] = useState(false);
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
-        <label className="label !mb-0">Prompt</label>
+        <label className="label !mb-0">{minimal ? '' : 'Prompt'}</label>
         <div className="flex gap-1">
           <button className="btn-ghost !px-2 !py-1 !text-xs" title="Copy prompt" onClick={() => { navigator.clipboard.writeText(value || ''); toast('Prompt copied.', 'success'); }}><Copy size={13} /></button>
           <button className="btn-ghost !px-2 !py-1 !text-xs" title="Clear prompt" onClick={() => onChange('')}><Eraser size={13} /></button>

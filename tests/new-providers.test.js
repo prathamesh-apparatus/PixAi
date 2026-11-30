@@ -219,6 +219,19 @@ describe('vision service', () => {
     expect(seenBody.messages[0].content[1].image_url.url).toBe('data:image/png;base64,AAAA');
     expect(out.prompt).toBe('a red apple on a wooden table, studio light');
   });
+  it('describeReference sends MULTIPLE reference images as separate image parts', async () => {
+    let seenBody = null;
+    const fetchImpl = fakeFetch(async (url, opts) => {
+      seenBody = JSON.parse(opts.body);
+      return res({ ctype: 'application/json', jsonBody: { choices: [{ message: { content: 'two reference images merged into one scene' } }] } });
+    });
+    const out = await describeReference({ config: cfg, getKey: () => 'k', imageDataUrls: ['data:image/png;base64,AAA', 'data:image/jpeg;base64,BBB'], userPrompt: 'combine them', fetchImpl });
+    const parts = seenBody.messages[0].content;
+    expect(parts).toHaveLength(3);
+    expect(parts[1].image_url.url).toBe('data:image/png;base64,AAA');
+    expect(parts[2].image_url.url).toBe('data:image/jpeg;base64,BBB');
+    expect(out.prompt).toBe('two reference images merged into one scene');
+  });
   it('enhancePrompt rewrites a named-reference prompt via the chat model (text only, no image)', async () => {
     let seenBody = null;
     const fetchImpl = fakeFetch(async (url, opts) => {

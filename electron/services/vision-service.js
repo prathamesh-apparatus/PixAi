@@ -41,7 +41,10 @@ const INSTRUCTIONS = {
   edit: 'You write prompts for a text-to-image generator. The user wants to EDIT the reference image. Write ONE detailed image-generation prompt describing the FINAL edited image in full (everything that stays the same, plus the user\'s requested change applied). Reply with ONLY the prompt text — no explanations, no quotes.',
 };
 
-async function describeReference({ config, getKey, imageDataUrl, userPrompt = '', mode = 'describe', fetchImpl = fetch }) {
+async function describeReference({ config, getKey, imageDataUrl, imageDataUrls, userPrompt = '', mode = 'describe', fetchImpl = fetch }) {
+  // Multiple reference images are supported (Ray): every attached image is
+  // sent to the vision model, which merges them into one prompt.
+  const urls = (Array.isArray(imageDataUrls) && imageDataUrls.length ? imageDataUrls : [imageDataUrl]).filter(Boolean).slice(0, 4);
   const target = pickVisionTarget(config);
   if (!target) {
     throw new AdapterError('No vision model is available for reference images. Import the latest workbook (it includes Google Gemini) and try again — or generate without a reference image.', { code: 'VISION_UNAVAILABLE' });
@@ -63,7 +66,7 @@ async function describeReference({ config, getKey, imageDataUrl, userPrompt = ''
         role: 'user',
         content: [
           { type: 'text', text: instruction },
-          { type: 'image_url', image_url: { url: imageDataUrl } },
+          ...urls.map((u) => ({ type: 'image_url', image_url: { url: u } })),
         ],
       }],
       temperature: 0.4,

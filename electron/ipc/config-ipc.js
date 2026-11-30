@@ -133,8 +133,14 @@ function registerConfigIpc(ctx) {
   });
   ipcMain.handle('vision:describe', async (_e, payload) => {
     obj(payload);
-    const imageDataUrl = str(payload.imageDataUrl, { max: 14000000, name: 'imageDataUrl' });
-    if (!/^data:image\/(png|jpe?g|webp);base64,/i.test(imageDataUrl)) throw new Error('The reference image must be a PNG, JPG or WebP image.');
+    // One image (legacy) or up to 4 reference images.
+    const rawUrls = Array.isArray(payload.imageDataUrls) && payload.imageDataUrls.length
+      ? payload.imageDataUrls.slice(0, 4)
+      : [payload.imageDataUrl];
+    const imageDataUrls = rawUrls.map((u) => str(u, { max: 14000000, name: 'imageDataUrl' }));
+    for (const u of imageDataUrls) {
+      if (!/^data:image\/(png|jpe?g|webp);base64,/i.test(u)) throw new Error('Reference images must be PNG, JPG or WebP images.');
+    }
     const userPrompt = payload.prompt ? str(payload.prompt, { max: 4000, name: 'prompt' }) : '';
     const mode = payload.mode === 'edit' ? 'edit' : 'describe';
     const { describeReference } = require('../services/vision-service');
@@ -142,7 +148,7 @@ function registerConfigIpc(ctx) {
       const out = await describeReference({
         config: configManager.load(),
         getKey: (pid) => credentialManager.getKey(pid),
-        imageDataUrl, userPrompt, mode,
+        imageDataUrls, userPrompt, mode,
       });
       return { ok: true, ...out };
     } catch (e) {
