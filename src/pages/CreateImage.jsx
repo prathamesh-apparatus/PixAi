@@ -4,11 +4,21 @@ import PromptEditor from '../components/PromptEditor';
 import ImagePreview from '../components/ImagePreview';
 import { api } from '../services/api';
 import { useToast } from '../components/Toasts';
-import { rankCandidates, candidatesWithPreferred, priceClass, classifyCategory } from '../utils/modelRank';
+import { rankCandidates, candidatesWithPreferred, priceClass, classifyCategory, modelAvailability } from '../utils/modelRank';
 import { compilePrompt } from '../utils/promptCompiler';
 import { MODES, getMode, applyMode, ASPECTS, sizeForAspect } from '../utils/modes';
 
 const AUTO_BUDGET_MS = 120000; // total wall-clock budget for one auto run
+const AUTO_MAX_MODELS = 6; // per image: only the best-scored few get a turn
+/** CapCut-style one-tap style presets — appended after the mode recipe. */
+const STYLE_PRESETS = [
+  { id: 'none', label: 'No style', suffix: '' },
+  { id: 'photo', label: 'Photoreal', suffix: 'photorealistic, ultra detailed, professional photography' },
+  { id: 'poster', label: 'Poster', suffix: 'bold poster design, clean composition, print-ready, high contrast' },
+  { id: 'cartoon', label: 'Cartoon', suffix: 'vibrant cartoon illustration, clean bold lines, playful colours' },
+  { id: 'product', label: 'Product ad', suffix: 'premium product photography, studio lighting, advertising quality' },
+  { id: 'render3d', label: '3D render', suffix: 'high-quality 3D render, octane render, soft studio light' },
+];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Only transient failures earn one retry on the SAME model: provider 5xx,
  *  timeouts, network errors. Quota/auth/not-found/content-filter never do. */
@@ -41,6 +51,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   const [backgroundText, setBackgroundText] = useState('');
   const [refImage, setRefImage] = useState(null); // { dataUrl, name }
   const [aspect, setAspect] = useState('Auto');
+  const [stylePreset, setStylePreset] = useState('none');
   const [count, setCount] = useState(1);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -64,7 +75,13 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   const freeOnly = !settings || settings.freeOnly !== false;
   const activeProviders = providers.filter((p) => p.enabled !== false && p.status === 'active');
   const manualProvider = activeProviders.find((p) => p.id === providerId) || null;
-  const manualModels = manualProvider ? (manualProvider.models || []).filter((m) => m.enabled !== false && m.status === 'active') : [];
+  // Unavailable / outdated models are NOT shown (Ray): not-found and
+  // key-rejected models are hidden, and so are models still cooling down
+  // after a rate limit or an ended free quota. They remain in Settings,
+  // where their state can be reset after a fix.
+  const manualAllModels = manualProvider ? (manualProvider.models || []).filter((m) => m.enabled !== false && m.status === 'active') : [];
+  const manualModels = manualAllModels.filter((m) => modelAvailability(m) === 'available');
+  const manualHidden = manualAllModels.length - manualModels.length;
   const manualModel = manualModels.find((m) => m.id === modelId) || null;
 
   useEffect(() => { api.historyList({}).then(setRecent).catch(() => {}); }, [result]);
@@ -84,16 +101,41 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [providerId, modelId]);
 
+  /** One loader for every way a reference image can arrive: the clip
+   *  button, Ctrl+V paste, and drag-and-drop onto the gen box. */
+  function loadRefFile(f) {
+    if (!f) return;
+    if (!/^image\//.test(f.type)) { toast('That is not an image file.', 'warn'); return; }
+    if (f.size > 8 * 1024 * 1024) { toast('Reference image is too large — please use one under 8 MB.', 'warn'); return; }
+    const reader = new FileReader();
+    reader.onload = () => setRefImage({ dataUrl: String(reader.result), name: f.name || 'pasted-image.png' });
+    reader.onerror = () => toast('Could not read that image file.', 'error');
+    reader.readAsDataURL(f);
+  }
+
   function pickRefImage(e) {
     const f = e.target.files && e.target.files[0];
     e.target.value = '';
-    if (!f) return;
-    if (!/^image\//.test(f.type)) { toast('Please choose an image file.', 'warn'); return; }
-    if (f.size > 8 * 1024 * 1024) { toast('Reference image is too large — please use one under 8 MB.', 'warn'); return; }
-    const reader = new FileReader();
-    reader.onload = () => setRefImage({ dataUrl: String(reader.result), name: f.name });
-    reader.onerror = () => toast('Could not read that image file.', 'error');
-    reader.readAsDataURL(f);
+    loadRefFile(f);
+  }
+
+  /** Ctrl+V with an image on the clipboard attaches it as the reference —
+   *  the Perplexity/Gemini gen-box behaviour. Plain text paste is untouched. */
+  function handlePaste(e) {
+    const items = (e.clipboardData && e.clipboardData.items) || [];
+    for (const it of items) {
+      if (it.type && it.type.startsWith('image/')) {
+        e.preventDefault();
+        loadRefFile(it.getAsFile());
+        return;
+      }
+    }
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) loadRefFile(f);
   }
 
   /** Try candidates in scored order until one generates. Each attempt is
@@ -103,9 +145,12 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   async function runAuto(finalPrompt, genSettings, preferred, meta = {}) {
     const category = meta.category || 'general';
     const opts = { freeOnly, category, prompt: finalPrompt };
-    const candidates = preferred
+    const rankedAll = preferred
       ? candidatesWithPreferred(providers, preferred.providerId, preferred.modelId, opts)
       : rankCandidates(providers, opts);
+    const blockedPaid = rankedAll.blockedPaid || 0;
+    const candidates = rankedAll.slice(0, AUTO_MAX_MODELS);
+    candidates.blockedPaid = blockedPaid;
     if (!candidates.length) {
       if (candidates.blockedPaid) {
         toast('Free-Only is on and every configured model is paid or unpriced — add a free model in Settings, or turn Free-Only off there to use paid ones.', 'warn');
@@ -208,7 +253,9 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
         basePrompt = v.prompt;
         toast(`Prompt built from your reference image by ${v.visionModelName}.`, 'info');
       }
-      const { prompt: finalPrompt } = applyMode(mode, basePrompt, { optionId: modeOption, backgroundText });
+      const { prompt: modePrompt } = applyMode(mode, basePrompt, { optionId: modeOption, backgroundText });
+      const styleSuffix = (STYLE_PRESETS.find((s) => s.id === stylePreset) || {}).suffix || '';
+      const finalPrompt = styleSuffix ? `${modePrompt.replace(/[.\s]+$/, '')}, ${styleSuffix}` : modePrompt;
       const category = classifyCategory(basePrompt, mode);
       const genSettings = {};
       if (aspect !== 'Auto') { genSettings.aspectRatio = aspect; genSettings.size = sizeForAspect(aspect); }
@@ -281,7 +328,8 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
               const active = mode === m.id;
               return (
                 <button key={m.id} onClick={() => setMode(m.id)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${active ? 'bg-white text-black shadow' : 'bg-white/5 text-slate-300 hover:bg-white/10 ring-1 ring-white/10'}`}>
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${active ? 'text-white shadow' : 'bg-white text-slate-600 hover:text-[#14532d] ring-1 ring-line shadow-sm'}`}
+                  style={active ? { background: 'linear-gradient(135deg, #2fbf5a, #16a34a)', boxShadow: '0 6px 16px rgba(34,197,94,0.35)' } : undefined}>
                   <Icon size={13} /> {m.label}
                 </button>
               );
@@ -292,7 +340,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
             <div className="flex flex-wrap gap-1.5 anim-fade">
               {modeDef.options.map((o) => (
                 <button key={o.id} onClick={() => setModeOption(o.id)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-all ${modeOption === o.id ? 'bg-cy/20 text-cy ring-1 ring-cy/50' : 'bg-white/5 text-mute hover:text-slate-200 ring-1 ring-white/10'}`}>
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-all ${modeOption === o.id ? 'bg-green-500/15 text-green-700 ring-1 ring-green-500/50' : 'bg-white text-mute hover:text-[#14532d] ring-1 ring-line'}`}>
                   {o.label}
                 </button>
               ))}
@@ -304,26 +352,40 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
           )}
           {modeDef.hint && <p className="text-[11px] text-mute anim-fade">{modeDef.hint}</p>}
 
+          {/* Gen box (Perplexity/Gemini style): one bordered box holding the
+              reference chip AND the prompt together. Paste an image with
+              Ctrl+V or drop one anywhere on the box to attach it. */}
           <div className="flex items-start gap-2">
-            <div className="flex-1 min-w-0">
-              <PromptEditor value={prompt} onChange={setPrompt} history={recent} compact />
+            <div className="flex-1 min-w-0 rounded-[18px] border border-line bg-white shadow-sm px-3 py-2"
+              onPaste={handlePaste} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}>
+              {refImage && (
+                <div className="flex items-center gap-2.5 rounded-xl bg-panel border border-line px-2.5 py-1.5 mb-1.5 anim-fade">
+                  <img src={refImage.dataUrl} alt="Reference" className="w-9 h-9 rounded-lg object-cover ring-1 ring-line" />
+                  <div className="min-w-0 flex-1">
+                    <span className="text-xs font-semibold block truncate">Reference image</span>
+                    <span className="text-[11px] text-mute block truncate">{refImage.name} — a vision model turns it + your prompt into the generation prompt.</span>
+                  </div>
+                  <button className="btn-ghost !p-1.5" title="Remove reference image" onClick={() => setRefImage(null)}><X size={14} /></button>
+                </div>
+              )}
+              <PromptEditor value={prompt} onChange={setPrompt} history={recent} compact bare />
             </div>
-            <button className="btn-ghost !px-3 !py-2.5 shrink-0" title="Attach a reference image — the app turns it into a proper prompt" onClick={() => fileRef.current && fileRef.current.click()}>
+            <button className="btn-ghost !px-3 !py-2.5 shrink-0" title="Attach a reference image (or paste / drop it into the box)" onClick={() => fileRef.current && fileRef.current.click()}>
               <Paperclip size={15} />
             </button>
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pickRefImage} />
           </div>
 
-          {refImage && (
-            <div className="flex items-center gap-2.5 rounded-xl bg-navy border border-line px-3 py-2 anim-fade">
-              <img src={refImage.dataUrl} alt="Reference" className="w-10 h-10 rounded-lg object-cover ring-1 ring-white/15" />
-              <div className="min-w-0 flex-1">
-                <span className="text-xs font-semibold block truncate">Reference image attached</span>
-                <span className="text-[11px] text-mute block truncate">{refImage.name} — a vision model will turn it + your prompt into the generation prompt.</span>
-              </div>
-              <button className="btn-ghost !p-1.5" title="Remove reference image" onClick={() => setRefImage(null)}><X size={14} /></button>
-            </div>
-          )}
+          {/* Style presets — one tap, CapCut-style. */}
+          <div className="flex items-center gap-1.5 overflow-x-auto -mx-1 px-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-mute shrink-0">Style</span>
+            {STYLE_PRESETS.map((s) => (
+              <button key={s.id} onClick={() => setStylePreset(s.id)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition-all ${stylePreset === s.id ? 'bg-green-500/15 text-green-700 ring-1 ring-green-500/50' : 'bg-white text-slate-500 hover:text-[#14532d] ring-1 ring-line'}`}>
+                {s.label}
+              </button>
+            ))}
+          </div>
 
           {selectionMode === 'manual' && (
             <div className="anim-fade space-y-1.5">
@@ -349,7 +411,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
                   </select>
                 </div>
               </div>
-              <p className="text-[11px] text-mute">Manual test — Generate uses exactly this model, no auto-switch, so you see its real result or real error.{manualModel && manualModel.vendorModelId ? ` Vendor ID: ${manualModel.vendorModelId}` : ''}</p>
+              <p className="text-[11px] text-mute">Manual test — Generate uses exactly this model, no auto-switch, so you see its real result or real error.{manualModel && manualModel.vendorModelId ? ` Vendor ID: ${manualModel.vendorModelId}` : ''}{manualHidden > 0 ? ` ${manualHidden} unavailable / outdated model(s) are hidden — reset or delete them in Settings.` : ''}</p>
             </div>
           )}
 
@@ -362,10 +424,11 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
             </div>
             <div>
               <label className="label">Images</label>
-              <div className="flex rounded-xl overflow-hidden ring-1 ring-white/10">
+              <div className="flex rounded-xl overflow-hidden ring-1 ring-line">
                 {[1, 2, 4].map((n) => (
                   <button key={n} onClick={() => setCount(n)}
-                    className={`px-3 py-2.5 text-xs font-bold transition-all ${count === n ? 'bg-white text-black' : 'bg-white/5 text-mute hover:text-slate-200'}`}>
+                    className={`px-3 py-2.5 text-xs font-bold transition-all ${count === n ? 'text-white' : 'bg-panel2 text-mute hover:text-[#14532d]'}`}
+                    style={count === n ? { background: 'linear-gradient(135deg, #2fbf5a, #16a34a)' } : undefined}>
                     ×{n}
                   </button>
                 ))}
@@ -373,10 +436,11 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
             </div>
             <div>
               <label className="label">Model choice</label>
-              <div className="flex rounded-xl overflow-hidden ring-1 ring-white/10">
+              <div className="flex rounded-xl overflow-hidden ring-1 ring-line">
                 {[['auto', 'Auto'], ['manual', 'Manual']].map(([v, label]) => (
                   <button key={v} onClick={() => setSelectionMode(v)}
-                    className={`px-3 py-2.5 text-xs font-bold transition-all ${selectionMode === v ? 'bg-white text-black' : 'bg-white/5 text-mute hover:text-slate-200'}`}>
+                    className={`px-3 py-2.5 text-xs font-bold transition-all ${selectionMode === v ? 'text-white' : 'bg-panel2 text-mute hover:text-[#14532d]'}`}
+                    style={selectionMode === v ? { background: 'linear-gradient(135deg, #2fbf5a, #16a34a)' } : undefined}>
                     {label}
                   </button>
                 ))}
@@ -400,9 +464,9 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
             )}
           </div>
           {busy && <div className="skeleton h-1.5 rounded-full" />}
-          {status && <p className={`text-xs ${busy ? 'text-mute generating-pulse' : 'text-rose-300'}`}>{status}</p>}
+          {status && <p className={`text-xs ${busy ? 'text-mute generating-pulse' : 'text-rose-600'}`}>{status}</p>}
           {providers.length === 0 && (
-            <div className="border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200" style={{ borderRadius: 16 }}>
+            <div className="border border-amber-500/40 bg-amber-50 px-4 py-3 text-sm text-amber-700" style={{ borderRadius: 16 }}>
               No providers imported yet. Upload your workbook in <b>Settings → Providers &amp; models</b>, or run
               <span className="block font-mono text-xs mt-1.5 text-amber-100">npm run import -- .\FabrixAPI1.xlsx</span>
               then restart the app to start generating.
@@ -419,13 +483,13 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
         {recent.length === 0 && <p className="text-xs text-mute leading-relaxed">Nothing generated yet. Your latest images will show up here as a film reel, saved on this computer.</p>}
         {recent.length > 0 && (
           <div className="relative">
-            <div className="absolute left-0 top-0 bottom-0 w-[13px]" style={{ backgroundColor: '#08080a', backgroundImage: 'radial-gradient(circle at 50% 50%, #35373f 2.3px, transparent 3.1px)', backgroundSize: '13px 19px', backgroundRepeat: 'repeat-y', borderRadius: '8px 0 0 8px' }} />
-            <div className="absolute right-0 top-0 bottom-0 w-[13px]" style={{ backgroundColor: '#08080a', backgroundImage: 'radial-gradient(circle at 50% 50%, #35373f 2.3px, transparent 3.1px)', backgroundSize: '13px 19px', backgroundRepeat: 'repeat-y', borderRadius: '0 8px 8px 0' }} />
+            <div className="absolute left-0 top-0 bottom-0 w-[13px]" style={{ backgroundColor: '#dcefe0', backgroundImage: 'radial-gradient(circle at 50% 50%, #a9cdb0 2.3px, transparent 3.1px)', backgroundSize: '13px 19px', backgroundRepeat: 'repeat-y', borderRadius: '8px 0 0 8px' }} />
+            <div className="absolute right-0 top-0 bottom-0 w-[13px]" style={{ backgroundColor: '#dcefe0', backgroundImage: 'radial-gradient(circle at 50% 50%, #a9cdb0 2.3px, transparent 3.1px)', backgroundSize: '13px 19px', backgroundRepeat: 'repeat-y', borderRadius: '0 8px 8px 0' }} />
             <div className="mx-[13px] px-2 py-2 space-y-3 max-h-[548px] overflow-y-auto scroll-smooth"
-              style={{ background: '#101114', maskImage: 'linear-gradient(180deg, transparent, black 5%, black 95%, transparent)', WebkitMaskImage: 'linear-gradient(180deg, transparent, black 5%, black 95%, transparent)' }}>
+              style={{ background: '#f0f7ef', maskImage: 'linear-gradient(180deg, transparent, black 5%, black 95%, transparent)', WebkitMaskImage: 'linear-gradient(180deg, transparent, black 5%, black 95%, transparent)' }}>
               {recent.slice(0, 8).map((r, i) => (
                 <button key={r.id} onClick={() => setStageRecord(r)} className="block w-full text-left group anim-fade">
-                  <div className="relative overflow-hidden ring-1 ring-white/10" style={{ borderRadius: 10 }}>
+                  <div className="relative overflow-hidden ring-1 ring-line" style={{ borderRadius: 10 }}>
                     <img src={api.imageUrl(r.image_path)} alt={r.prompt} className="w-full h-[104px] object-cover img-hover" loading="lazy" />
                     <span className="absolute top-1.5 left-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-black/65 text-white">#{i + 1}</span>
                     {r.favorite ? <span className="absolute top-1.5 right-1.5 text-rose-400 text-xs drop-shadow">♥</span> : null}

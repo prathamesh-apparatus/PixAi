@@ -9,10 +9,21 @@
 .anim-zoom { animation: zoomIn 0.45s cubic-bezier(0.4, 0, 0.2, 1) both; }
 .anim-toast { animation: slideIn 0.3s cubic-bezier(0.4, 0, 0.2, 1) both; }
 .skeleton {
-  background: linear-gradient(90deg, #151619 25%, #23252c 50%, #151619 75%);
+  background: linear-gradient(90deg, #e4f1e3 25%, #f4faf2 50%, #e4f1e3 75%);
   background-size: 800px 100%;
   animation: shimmer 1.4s infinite linear;
 }
+/* Google-style generating dots (Ray's GIF reference): four brand-colour
+   dots bouncing in sequence. */
+@keyframes gDotBounce { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-14px); } }
+.g-dot { animation: gDotBounce 1.05s ease-in-out infinite; }
+/* Progress track for the generating stage: a fill that grows while a
+   sparkle marker glides along it (the reference used a plane; ours is a
+   wand sparkle, for image generation). */
+@keyframes fillGrow { 0% { width: 5%; } 55% { width: 68%; } 100% { width: 94%; } }
+.gen-fill { animation: fillGrow 3.4s ease-in-out infinite alternate; }
+@keyframes glideX { 0% { left: 1%; } 55% { left: 64%; } 100% { left: 92%; } }
+.gen-glide { animation: glideX 3.4s ease-in-out infinite alternate; }
 .generating-pulse { animation: pulseSoft 1.6s ease-in-out infinite; }
 @keyframes ringPulse { 0% { transform: scale(0.55); opacity: 0.8; } 100% { transform: scale(1.6); opacity: 0; } }
 .gen-ring { animation: ringPulse 1.9s cubic-bezier(0.2, 0.6, 0.4, 1) infinite; }

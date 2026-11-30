@@ -147,6 +147,20 @@ class ConfigManager {
       if (p.models.length === before) throw new Error('Model not found under this provider.');
     });
   }
+  /** Revive a hidden model (Settings): clear a not-found / auth-failed /
+   *  quota state and any cooldown so it re-enters the pool as not-tested.
+   *  Used after the workbook or the API key has been fixed. */
+  resetModelState(providerId, modelId) {
+    return this.update((cfg) => {
+      const p = cfg.providers.find((x) => x.id === providerId);
+      if (!p) throw new Error('Provider not found in the configuration.');
+      const m = (p.models || []).find((x) => x.id === modelId);
+      if (!m) throw new Error('Model not found under this provider.');
+      m.testState = 'not-tested';
+      m.cooldownUntil = null;
+      m.lastTestedAt = null;
+    });
+  }
   /** Persist small mutations (enable/disable, test state) made outside imports. */
   update(mutator) {
     const cfg = this.load();

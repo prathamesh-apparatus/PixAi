@@ -126,6 +126,11 @@ function registerConfigIpc(ctx) {
     const pid = id(payload.providerId, 'providerId'); const mid = id(payload.modelId, 'modelId');
     return ConfigManager.publicConfig(configManager.deleteModel(pid, mid));
   });
+  ipcMain.handle('models:resetState', (_e, payload) => {
+    obj(payload);
+    const pid = id(payload.providerId, 'providerId'); const mid = id(payload.modelId, 'modelId');
+    return ConfigManager.publicConfig(configManager.resetModelState(pid, mid));
+  });
   ipcMain.handle('vision:describe', async (_e, payload) => {
     obj(payload);
     const imageDataUrl = str(payload.imageDataUrl, { max: 14000000, name: 'imageDataUrl' });

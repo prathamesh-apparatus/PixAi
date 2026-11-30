@@ -24,6 +24,7 @@ export const api = bridge || {
   setModelEnabled: fallback(emptyConfig),
   addModel: fallback(emptyConfig),
   deleteModel: fallback(emptyConfig),
+  resetModelState: fallback(emptyConfig),
   describeReference: fallback({ ok: false, error: 'Reference images are available in the desktop app.' }),
   setApiKey: fallback({ ok: false }),
   credentialStatus: fallback({ hasApiKey: false, secure: false }),
@@ -50,10 +51,10 @@ export const api = bridge || {
 export function testStateBadge(state) {
   switch (state) {
     case 'tested-ok': return { label: 'Tested successfully', cls: 'badge-ok' };
-    case 'auth-failed': return { label: 'Authentication failed', cls: 'badge-bad' };
+    case 'auth-failed': return { label: 'Key rejected — hidden in app', cls: 'badge-bad' };
     case 'rate-limited': return { label: 'Rate limited', cls: 'badge-warn' };
     case 'quota-exhausted': return { label: 'Free limit ended', cls: 'badge-warn' };
-    case 'model-not-found': return { label: 'Model not found', cls: 'badge-bad' };
+    case 'model-not-found': return { label: 'Not available — hidden in app', cls: 'badge-bad' };
     default: return { label: 'Not tested', cls: 'badge-mute' };
   }
 }

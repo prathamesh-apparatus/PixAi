@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Upload, KeyRound, Plus, Trash2, X } from 'lucide-react';
+import { Upload, KeyRound, Plus, Trash2, X, RotateCcw } from 'lucide-react';
 import { api, testStateBadge } from '../services/api';
+import { modelAvailability } from '../utils/modelRank';
 import { useToast } from '../components/Toasts';
 import { Confirm } from '../components/Modal';
 import Modal from '../components/Modal';
@@ -134,12 +135,19 @@ export default function Settings({ config, settings, onSettings, onRefresh }) {
               <div className="space-y-1.5">
                 {(p.models || []).map((m) => {
                   const badge = testStateBadge(m.testState);
+                  const hidden = modelAvailability(m) === 'unavailable';
                   return (
-                    <div key={m.id} className="flex items-center gap-2 text-sm rounded-xl bg-panel2 border border-line px-3 py-2">
+                    <div key={m.id} className={`flex items-center gap-2 text-sm rounded-xl bg-panel2 border border-line px-3 py-2 ${hidden ? 'opacity-55' : ''}`}>
                       <span className="font-medium truncate">{m.name}</span>
                       <span className="text-[11px] text-mute font-mono truncate hidden md:block">{m.vendorModelId}</span>
                       <span className={`${badge.cls} ml-auto shrink-0`}>{badge.label}</span>
-                      <button className="btn-ghost !p-1.5 !border-rose-500/40 !text-rose-300 shrink-0" title="Delete this model"
+                      {hidden && (
+                        <button className="btn-ghost !p-1.5 shrink-0" title="Reset state — make this model visible and testable again (after fixing the key or workbook)"
+                          onClick={async () => { try { await api.resetModelState(p.id, m.id); toast(`${m.name} is back in the pool as not-tested.`, 'success'); onRefresh(); } catch (e) { toast(e.message || 'Could not reset that model.', 'error'); } }}>
+                          <RotateCcw size={13} />
+                        </button>
+                      )}
+                      <button className="btn-ghost !p-1.5 !border-rose-500/40 !text-rose-600 shrink-0" title="Delete this model"
                         onClick={() => setConfirmDelete({ providerId: p.id, modelId: m.id, modelName: m.name })}>
                         <Trash2 size={13} />
                       </button>
@@ -228,7 +236,7 @@ export default function Settings({ config, settings, onSettings, onRefresh }) {
               </div>
             )}
             {preview.hasRemovals && (
-              <label className="flex items-start gap-2 text-xs text-slate-300 cursor-pointer">
+              <label className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer">
                 <input type="checkbox" className="mt-0.5" checked={confirmDeactivate} onChange={(e) => setConfirmDeactivate(e.target.checked)} />
                 Also deactivate models that are no longer in this workbook (they stay in history; without this they are kept as-is).
               </label>

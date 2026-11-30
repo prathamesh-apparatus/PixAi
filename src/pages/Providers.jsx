@@ -95,7 +95,7 @@ export default function Providers({ config, onRefresh }) {
     return (
       <div className="card p-10 text-center">
         <p className="text-sm text-mute mb-3">No providers imported yet. Providers and models load from your Excel workbook — nothing is hardcoded.</p>
-        <p className="text-sm text-slate-300">Save the workbook as <b>FabrixAPI1.xlsx</b> in the project folder, then run:</p>
+        <p className="text-sm text-slate-600">Save the workbook as <b>FabrixAPI1.xlsx</b> in the project folder, then run:</p>
         <p className="font-mono text-sm mt-2 text-cy">npm run import -- .\FabrixAPI1.xlsx</p>
         <p className="text-xs text-mute mt-3">Then restart the app — your providers and models will be here.</p>
       </div>

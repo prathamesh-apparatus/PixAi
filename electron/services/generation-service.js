@@ -89,6 +89,9 @@ class GenerationService {
         provider, model, apiKey, prompt: String(prompt).trim(),
         negativePrompt: adapter.supportsNegativePrompt(model) ? negativePrompt : '',
         settings: cleanSettings, signal: ctrl.signal,
+        // One attempt gets at most 45s — a single slow free-tier model must
+        // not eat the whole auto-run budget while faster models wait.
+        timeoutMs: 45000,
       });
       const saved = [];
       for (const r of results) {

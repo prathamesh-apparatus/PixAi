@@ -5,7 +5,7 @@ const ToastCtx = createContext(() => {});
 export const useToast = () => useContext(ToastCtx);
 
 const ICONS = { success: CheckCircle2, warn: AlertTriangle, error: XCircle, info: Info };
-const COLORS = { success: 'text-emerald-300', warn: 'text-amber-300', error: 'text-rose-300', info: 'text-cyan-300' };
+const COLORS = { success: 'text-emerald-600', warn: 'text-amber-600', error: 'text-rose-600', info: 'text-green-600' };
 
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);

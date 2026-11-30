@@ -18,6 +18,7 @@ const api = {
   setModelEnabled: (providerId, modelId, enabled) => ipcRenderer.invoke('models:setEnabled', { providerId, modelId, enabled }),
   addModel: (providerId, data) => ipcRenderer.invoke('models:add', { providerId, ...data }),
   deleteModel: (providerId, modelId) => ipcRenderer.invoke('models:delete', { providerId, modelId }),
+  resetModelState: (providerId, modelId) => ipcRenderer.invoke('models:resetState', { providerId, modelId }),
   describeReference: (payload) => ipcRenderer.invoke('vision:describe', payload),
   setApiKey: (providerId, apiKey) => ipcRenderer.invoke('providers:setApiKey', { providerId, apiKey }),
   credentialStatus: (providerId) => ipcRenderer.invoke('providers:credentialStatus', { providerId }),

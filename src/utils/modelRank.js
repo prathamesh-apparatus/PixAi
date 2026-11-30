@@ -109,6 +109,18 @@ export function qualityPrior(provider, model, category) {
 
 const HEALTH = { 'tested-ok': 1, 'not-tested': 0.8, 'rate-limited': 0.35, 'quota-exhausted': 0.15, 'auth-failed': 0.05 };
 
+/**
+ * UI-facing availability of one model:
+ *  'unavailable' — not-found or key-rejected: hidden everywhere in Create.
+ *  'cooling'     — rate-limited / free quota ended, back after cooldown.
+ *  'available'   — in the pool.
+ */
+export function modelAvailability(model, now = Date.now()) {
+  if (!model) return 'unavailable';
+  if (model.testState === 'model-not-found' || model.testState === 'auth-failed') return 'unavailable';
+  return coolingUntil(model, now) > now ? 'cooling' : 'available';
+}
+
 /** When is this model benched until? 0 = not benched. */
 export function coolingUntil(model, now) {
   if (model.cooldownUntil) {
@@ -170,10 +182,12 @@ export function rankCandidates(providers, opts = {}) {
     if (p.adapterSupported === false) continue;
     for (const m of p.models || []) {
       if (m.enabled === false || m.status !== 'active') continue;
-      // A model the provider already told us does not exist can never
-      // succeed — skipped entirely; a re-import or a successful Manual
-      // test (which clears the state) brings it back.
-      if (m.testState === 'model-not-found') continue;
+      // Models that cannot succeed are never shown or tried: one the
+      // provider said does not exist (retired / wrong ID), and one whose
+      // API key was rejected — neither heals by retrying. They stay
+      // manageable in Settings, where Reset state revives them after the
+      // workbook or the key is fixed.
+      if (m.testState === 'model-not-found' || m.testState === 'auth-failed') continue;
       const price = priceClass(p, m);
       if (freeOnly && price !== 'free') { blockedPaid++; continue; }
       const entry = {

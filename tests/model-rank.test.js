@@ -1,7 +1,13 @@
 'use strict';
 import { describe, it, expect } from 'vitest';
-import { rankCandidates, priceClass, classifyCategory, qualityPrior, coolingUntil } from '../src/utils/modelRank.js';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { rankCandidates, priceClass, classifyCategory, qualityPrior, coolingUntil, modelAvailability } from '../src/utils/modelRank.js';
 import { compilePrompt, extractQuotedText } from '../src/utils/promptCompiler.js';
+const { ConfigManager } = require('../electron/services/config-manager');
+const { parseWorkbook } = require('../electron/services/excel-importer');
+const { row, workbookBuffer } = require('./workbook-helper');
 
 const P = (id, adapter, models) => ({ id, name: id, status: 'active', adapter, adapterSupported: true, models });
 const M = (id, vendorModelId, extra = {}) => ({ id, name: id, vendorModelId, status: 'active', testState: 'not-tested', ...extra });
@@ -81,6 +87,40 @@ describe('rankCandidates v13', () => {
     expect(coolingUntil({ testState: 'quota-exhausted', lastTestedAt: yesterday }, Date.now())).toBeLessThan(Date.now());
     const today = new Date().toISOString();
     expect(coolingUntil({ testState: 'quota-exhausted', lastTestedAt: today }, Date.now())).toBeGreaterThan(Date.now());
+  });
+});
+
+describe('unavailable models are hidden (v14)', () => {
+  it('auth-failed models are skipped by Auto, like not-found ones', () => {
+    const providers = [
+      P('pollinations', 'pollinations', [M('p::flux', 'black-forest-labs/flux.1-schnell', { testState: 'auth-failed' })]),
+      P('edenai-main', 'edenai', [M('e::sdxl', 'image/generation/ovhcloud/stable-diffusion-xl-base-v10')]),
+    ];
+    const ranked = rankCandidates(providers, { freeOnly: true, prompt: 'a dog' });
+    expect(ranked.map((c) => c.modelId)).toEqual(['e::sdxl']);
+  });
+  it('modelAvailability: unavailable / cooling / available', () => {
+    const now = Date.now();
+    expect(modelAvailability({ testState: 'model-not-found' }, now)).toBe('unavailable');
+    expect(modelAvailability({ testState: 'auth-failed' }, now)).toBe('unavailable');
+    expect(modelAvailability({ testState: 'rate-limited', cooldownUntil: new Date(now + 60000).toISOString() }, now)).toBe('cooling');
+    expect(modelAvailability({ testState: 'tested-ok' }, now)).toBe('available');
+  });
+  it('ConfigManager.resetModelState revives a hidden model as not-tested', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixai-reset-'));
+    const cm = new ConfigManager(dir);
+    const parsed = parseWorkbook(workbookBuffer([
+      row({ provider: 'GenAI', adapter: 'OpenAI', baseUrl: 'https://api.example.com/v1', apiKey: 'k', providerStatus: 'Active', model: 'Gen Img', vendorId: 'img-1', modelStatus: 'Active', type: 'Image Generation' }),
+    ]));
+    cm.commitImport(parsed, {});
+    const pid = cm.load().providers[0].id;
+    const mid = cm.load().providers[0].models[0].id;
+    cm.update((cfg) => { const m = cfg.providers[0].models[0]; m.testState = 'model-not-found'; m.cooldownUntil = new Date(Date.now() + 99999).toISOString(); });
+    expect(cm.load().providers[0].models[0].testState).toBe('model-not-found');
+    cm.resetModelState(pid, mid);
+    const m = cm.load().providers[0].models[0];
+    expect(m.testState).toBe('not-tested');
+    expect(m.cooldownUntil).toBeFalsy();
   });
 });
 
