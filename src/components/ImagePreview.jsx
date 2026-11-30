@@ -8,7 +8,10 @@ import { useToast } from './Toasts';
  *  grows smoothly 0 → ~98% (the track never moves; nothing bounces);
  *  when generation finishes, the image itself fills this same stage box. */
 export default function ImagePreview({ record, onRegenerate, onFavoriteChanged, onClear, busy = false, statusText = '', bare = false }) {
-  const shell = bare ? '' : 'card';
+  // In bare (Player) mode the preview FILLS the space it is given — the
+  // media area flexes instead of using a fixed height, so the workspace
+  // never needs a page scrollbar.
+  const shell = bare ? 'flex flex-col flex-1 min-h-0' : 'card';
   const toast = useToast();
   const [full, setFull] = useState(false);
   const [fav, setFav] = useState(false);
@@ -29,7 +32,7 @@ export default function ImagePreview({ record, onRegenerate, onFavoriteChanged, 
   if (busy) {
     const pct = Math.floor(progress);
     return (
-      <div className={`${shell} h-full min-h-[320px] flex flex-col items-center justify-center text-center p-6`}>
+      <div className={`${shell} ${bare ? '' : 'min-h-[320px]'} flex flex-col items-center justify-center text-center p-6`}>
         <p className="font-semibold text-sm">Generating your image…</p>
         {statusText && <p className="mt-1.5 text-xs text-mute">{statusText}</p>}
         <div className="w-[320px] max-w-full mt-6">
@@ -47,7 +50,7 @@ export default function ImagePreview({ record, onRegenerate, onFavoriteChanged, 
 
   if (!record) {
     return (
-      <div className={`${shell} h-full min-h-[300px] flex flex-col items-center justify-center text-center p-6`}>
+      <div className={`${shell} ${bare ? '' : 'min-h-[300px]'} flex flex-col items-center justify-center text-center p-6`}>
         <div className="w-12 h-12 flex items-center justify-center text-cy" style={{ borderRadius: 16, background: '#e4f5e4', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.7)' }}>
           <ImageIcon size={22} />
         </div>
@@ -68,8 +71,8 @@ export default function ImagePreview({ record, onRegenerate, onFavoriteChanged, 
           </button>
         )}
       </div>
-      <div className="relative bg-[#eef4ee] h-[400px]">
-        <img src={url} alt={record.prompt} className="w-full h-full object-contain anim-fade" key={record.id} />
+      <div className={`relative bg-[#eef4ee] ${bare ? 'flex-1 min-h-0' : 'h-[400px]'}`}>
+        <img src={url} alt={record.prompt} className={`${bare ? 'absolute inset-0 ' : ''}w-full h-full object-contain anim-fade`} key={record.id} />
       </div>
       <div className="px-3.5 pt-2.5">
         <p className="text-sm leading-relaxed line-clamp-2">{record.prompt}</p>

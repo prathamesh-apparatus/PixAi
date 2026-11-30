@@ -84,6 +84,12 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   const manualModels = manualAllModels.filter((m) => modelAvailability(m) === 'available');
   const manualHidden = manualAllModels.length - manualModels.length;
   const manualModel = manualModels.find((m) => m.id === modelId) || null;
+  // A provider with NO usable model is not listed at all (Ray): a provider
+  // whose only model is dead/cooling would otherwise offer an empty model
+  // list. Only providers with at least one available model appear.
+  const manualProviders = activeProviders.filter((p) => p.adapterSupported !== false
+    && (p.models || []).some((m) => m.enabled !== false && m.status === 'active' && modelAvailability(m) === 'available'));
+  const hiddenProviders = activeProviders.length - manualProviders.length;
 
   // The Player must show the generated image on this exact screen: seed it
   // with the latest history record on open (never the empty placeholder
@@ -117,6 +123,10 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
     if (modelId && !manualModels.find((m) => m.id === modelId)) setModelId('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [providerId, modelId]);
+  useEffect(() => {
+    if (providerId && !manualProviders.some((p) => p.id === providerId)) { setProviderId(''); setModelId(''); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providerId, manualProviders.map((p) => p.id).join(',')]);
 
   /** One loader for every way a reference image can arrive: the clip
    *  button, Ctrl+V paste, and drag-and-drop onto the gen box. */
@@ -340,7 +350,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   // panels in the middle; the gen box under the Player; and a Timeline
   // track of recent generations along the bottom. No sidebar anywhere.
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 h-[calc(100dvh-52px)] overflow-hidden">
       {/* Toolbar strip — the modes, one slim row. */}
       <div className="card px-1.5 py-1">
         <div className="flex gap-1 overflow-x-auto">
@@ -373,16 +383,16 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
         )}
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-[288px_minmax(0,1fr)_288px] gap-2 items-stretch">
+      <div className="grid grid-cols-1 xl:grid-cols-[288px_minmax(0,1fr)_288px] gap-2 items-stretch flex-1 min-h-0">
         {/* LEFT — Library: recent generations as a media grid. */}
-        <div className="card p-2.5 hidden xl:flex xl:flex-col h-full">
+        <div className="card p-2.5 hidden xl:flex xl:flex-col h-full min-h-0">
           <div className="flex items-center justify-between mb-2">
             <h3 className="font-semibold text-[13px]">Library</h3>
             <span className="badge-mute">local</span>
           </div>
           {recent.length === 0 && <p className="text-xs text-mute leading-relaxed">Nothing generated yet. Your images will appear here as a media library.</p>}
           {recent.length > 0 && (
-            <div className="grid grid-cols-2 gap-2 flex-1 content-start">
+            <div className="grid grid-cols-2 gap-2 flex-1 min-h-0 overflow-y-auto content-start">
               {recent.slice(0, 8).map((r, i) => (
                 <button key={r.id} onClick={() => setStageRecord(r)} className="block text-left group anim-fade" title="Show on the Player">
                   <div className="relative overflow-hidden ring-1 ring-line" style={{ borderRadius: 9 }}>
@@ -397,29 +407,15 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
           )}
         </div>
 
-        {/* CENTRE — Player + gen box. */}
-        <div className="flex flex-col gap-2 min-w-0 h-full">
-          <div className="card px-2.5 pt-2 pb-2.5">
+        {/* CENTRE — Player + gen box. The Player flexes to fill the
+            workspace height; the Generate action lives in the gen box. */}
+        <div className="flex flex-col gap-2 min-w-0 h-full min-h-0">
+          <div className="card px-2.5 pt-2 pb-2.5 flex-1 min-h-0 flex flex-col">
             <div className="flex items-center justify-between mb-1.5">
               <h3 className="font-semibold text-[13px]">Player</h3>
               <span className="text-[11px] text-mute truncate ml-3">{busy ? 'Generating…' : (stage ? stage.model_name : 'No image yet')}</span>
             </div>
             <ImagePreview record={stage} busy={busy} statusText={status} onRegenerate={regenerateRecord} onClear={clearStage} bare />
-            <div className="flex items-center gap-2.5 pt-2.5 mt-1 border-t border-line">
-              <p className="text-[11px] text-mute truncate flex-1" title={lastUsed || ''}>
-                {selectionMode === 'manual'
-                  ? (manualModel ? `Manual test: ${manualModel.name}` : 'Manual: pick a provider + model in Details')
-                  : (lastUsed ? `Last: ${lastUsed}` : (freeOnly ? 'Free-Only ON — paid models are never called.' : 'Auto — best-scoring model first.'))}
-              </p>
-              {busy && (
-                <button className="btn-ghost !py-2.5" onClick={cancel}>
-                  <Square size={14} /> Cancel
-                </button>
-              )}
-              <button className="btn-primary !px-6 !py-2.5" onClick={generate} disabled={busy}>
-                <Wand2 size={15} /> {busy ? 'Generating…' : 'Generate Image'}
-              </button>
-            </div>
           </div>
 
           {/* Gen box: reference chip + prompt in ONE box; Ctrl+V paste and
@@ -440,9 +436,18 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
                 )}
                 <PromptEditor value={prompt} onChange={setPrompt} history={recent} compact bare />
               </div>
-              <button className="btn-ghost !px-3 !py-2.5 shrink-0" title="Attach a reference image (or paste / drop it into the box)" onClick={() => fileRef.current && fileRef.current.click()}>
-                <Paperclip size={15} />
-              </button>
+              <div className="flex flex-col gap-2 shrink-0">
+                <button className="btn-ghost !px-3 !py-2.5" title="Attach a reference image (or paste / drop it into the box)" onClick={() => fileRef.current && fileRef.current.click()}>
+                  <Paperclip size={15} />
+                </button>
+                {/* Icon-only Generate, inside the gen box (Ray): sparkles to
+                    generate; while busy it becomes the stop button. */}
+                <button onClick={busy ? cancel : generate} title={busy ? 'Stop generating' : 'Generate image'}
+                  className="mt-auto w-10 h-10 rounded-full grid place-items-center text-white shadow-md shadow-green-600/25 transition-transform hover:scale-105 active:scale-95"
+                  style={{ background: 'linear-gradient(135deg, #2fbf5a, #16a34a)' }}>
+                  {busy ? <Square size={15} /> : <Sparkles size={17} />}
+                </button>
+              </div>
               <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pickRefImage} />
             </div>
             {status && !busy && <p className="text-xs text-rose-600">{status}</p>}
@@ -457,7 +462,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
         </div>
 
         {/* RIGHT — Details / Adjust. */}
-        <div className="card p-2.5 space-y-3 h-full">
+        <div className="card p-2.5 space-y-3 h-full min-h-0 overflow-y-auto">
           <h3 className="font-semibold text-[13px]">Details</h3>
           <div>
             <label className="label">Style</label>
@@ -506,8 +511,8 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
                 <label className="label">Provider</label>
                 <select className="input" value={providerId} onChange={(e) => { setProviderId(e.target.value); setModelId(''); }}>
                   <option value="">Select a provider…</option>
-                  {activeProviders.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}{p.adapterSupported === false ? ' (unsupported adapter)' : ''}</option>
+                  {manualProviders.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
                 </select>
               </div>
@@ -522,7 +527,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
                   })}
                 </select>
               </div>
-              <p className="text-[11px] text-mute leading-relaxed">Manual test — exactly this model, no auto-switch.{manualHidden > 0 ? ` ${manualHidden} unavailable / outdated model(s) are hidden — reset or delete them in Settings.` : ''}</p>
+              <p className="text-[11px] text-mute leading-relaxed">Manual test — exactly this model, no auto-switch.{manualHidden > 0 ? ` ${manualHidden} unavailable / outdated model(s) are hidden — reset or delete them in Settings.` : ''}{hiddenProviders > 0 ? ` ${hiddenProviders} provider(s) with no usable model are hidden.` : ''}</p>
             </div>
           )}
           <div className="border-t border-line pt-2 space-y-1">
