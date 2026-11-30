@@ -58,6 +58,11 @@ export async function startStreamingRecorder() {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   const Ctx = window.AudioContext || window.webkitAudioContext;
   const ctx = new Ctx();
+  // The context is created AFTER an await (the mic request), so Chromium
+  // can start it SUSPENDED — then onaudioprocess never fires and every
+  // "recording" is pure silence (the root cause of the mic typing
+  // nothing, and of the earlier silence-hallucination). Force it live.
+  if (ctx.state === 'suspended') { try { await ctx.resume(); } catch { /* retried per tick */ } }
   const source = ctx.createMediaStreamSource(stream);
   const processor = ctx.createScriptProcessor(4096, 1, 1);
   const chunks = [];
@@ -86,6 +91,19 @@ export async function startStreamingRecorder() {
   }
   return {
     sampleRate: fromRate,
+    state: () => ctx.state,
+    async ensureRunning() {
+      if (ctx.state === 'suspended') { try { await ctx.resume(); } catch { /* best effort */ } }
+    },
+    /** Peak level of the last ~0.5s of captured audio (0..1) — drives
+     *  the live mic-level bars so the user can SEE the mic hearing him. */
+    recentPeak() {
+      const n = Math.floor(fromRate * 0.5);
+      const seg = slice(Math.max(0, total - n), total);
+      let p = 0;
+      for (let i = 0; i < seg.length; i++) { const a = Math.abs(seg[i]); if (a > p) p = a; }
+      return p;
+    },
     segment(fromSample) {
       const seg = slice(fromSample, total);
       let peak = 0;

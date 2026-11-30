@@ -56,7 +56,8 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   const [backgroundText, setBackgroundText] = useState('');
   const [refImages, setRefImages] = useState([]); // [{ dataUrl, name }] — up to MAX_REF_IMAGES
   const [voiceOn, setVoiceOn] = useState(false);
-  const voiceRef = useRef(null); // { rec, committed, busy, fails, timer }
+  const [micLevel, setMicLevel] = useState(0);
+  const voiceRef = useRef(null); // { rec, committed, busy, fails, timer, levelTimer, noted }
   const [aspect, setAspect] = useState('Auto');
   const [stylePreset, setStylePreset] = useState('none');
   const [count, setCount] = useState(1);
@@ -161,6 +162,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   // service; the workbook's models answer per chunk, so chunks it is.)
   async function flushVoiceChunk(v, final) {
     if (!v || v.busy) return;
+    await v.rec.ensureRunning();
     const overlap = final ? 0 : Math.round(0.8 * v.rec.sampleRate);
     const from = Math.max(0, v.committed - overlap);
     const seg = v.rec.segment(from);
@@ -177,6 +179,10 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
         v.committed = seg.endSample; // model heard no words — skip silently
       } else if (!final) {
         v.fails += 1;
+        // Surface the FIRST failure's real reason once (no spam) — if
+        // the provider is rejecting audio, he should see why, not just
+        // watch nothing happen.
+        if (!v.noted) { v.noted = true; toast(`Voice is listening, but transcription is failing: ${(out && out.error) || 'unknown error'}`, 'warn'); }
         if (v.fails >= 3) {
           const msg = (out && out.error) || 'Voice transcription failed.';
           stopVoice(false);
@@ -186,6 +192,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
     } catch {
       if (!final) {
         v.fails += 1;
+        if (!v.noted) { v.noted = true; toast('Voice is listening, but transcription is failing — check your connection.', 'warn'); }
         if (v.fails >= 3) { stopVoice(false); toast('Voice transcription failed — check your connection and try the mic again.', 'error'); }
       }
     } finally { v.busy = false; }
@@ -196,7 +203,9 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
     if (!v) return;
     voiceRef.current = null;
     setVoiceOn(false);
+    setMicLevel(0);
     if (v.timer) clearInterval(v.timer);
+    if (v.levelTimer) clearInterval(v.levelTimer);
     if (flush) { try { await flushVoiceChunk(v, true); } catch { /* keep the words already in the box */ } }
     try { await v.rec.stop(); } catch { /* already stopped */ }
   }
@@ -210,10 +219,11 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
       toast('Microphone not available — allow mic access in Windows Settings, or check your headset / buds connection.', 'error');
       return;
     }
-    const v = { rec, committed: 0, busy: false, fails: 0, timer: null };
+    const v = { rec, committed: 0, busy: false, fails: 0, timer: null, levelTimer: null, noted: false };
     voiceRef.current = v;
     setVoiceOn(true);
     v.timer = setInterval(() => { flushVoiceChunk(v, false); }, 2800);
+    v.levelTimer = setInterval(() => { if (voiceRef.current === v) setMicLevel(Math.min(1, v.rec.recentPeak() * 2.4)); }, 300);
   }
 
   function removeRefImage(i) {
@@ -567,6 +577,13 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
                   title={voiceOn ? 'Stop voice mode' : 'Speak your prompt — uses your default mic, or your buds/headset when connected'} onClick={toggleMic}>
                   <Mic size={15} />
                 </button>
+                {voiceOn && (
+                  <span className="flex items-end gap-[2px] h-3.5 shrink-0" title="Mic level — these bars should move when you speak">
+                    {[0.12, 0.3, 0.5, 0.72, 0.92].map((t, i) => (
+                      <span key={i} className={`w-[3px] rounded-sm transition-all duration-150 ${micLevel >= t ? 'bg-rose-500' : 'bg-line'}`} style={{ height: `${5 + i * 2.5}px` }} />
+                    ))}
+                  </span>
+                )}
                 <span className="text-[11px] text-mute truncate">
                   {voiceOn
                     ? 'Listening… speak — your words appear in the box. Tap the mic or press send when done.'
