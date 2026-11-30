@@ -155,6 +155,23 @@ function registerConfigIpc(ctx) {
       return { ok: false, error: e.message, code: e.code || 'VISION_FAILED', diagnostic: e.diagnostic || '' };
     }
   });
+  ipcMain.handle('vision:transcribe', async (_e, payload) => {
+    obj(payload);
+    const audio = str(payload.audio, { max: 8000000, name: 'audio' });
+    const format = payload.format === 'wav' ? 'wav' : 'wav';
+    const { transcribeAudio } = require('../services/vision-service');
+    try {
+      const out = await transcribeAudio({
+        config: configManager.load(),
+        getKey: (pid) => credentialManager.getKey(pid),
+        audioBase64: audio,
+        format,
+      });
+      return { ok: true, ...out };
+    } catch (e) {
+      return { ok: false, error: e.message, code: e.code || 'TRANSCRIBE_FAILED', diagnostic: e.diagnostic || '' };
+    }
+  });
   ipcMain.handle('vision:enhance', async (_e, payload) => {
     obj(payload);
     const userPrompt = str(payload.prompt, { max: 4000, name: 'prompt' });

@@ -21,6 +21,7 @@ const api = {
   resetModelState: (providerId, modelId) => ipcRenderer.invoke('models:resetState', { providerId, modelId }),
   describeReference: (payload) => ipcRenderer.invoke('vision:describe', payload),
   enhancePrompt: (prompt) => ipcRenderer.invoke('vision:enhance', { prompt }),
+  transcribeAudio: (audio, format) => ipcRenderer.invoke('vision:transcribe', { audio, format }),
   setApiKey: (providerId, apiKey) => ipcRenderer.invoke('providers:setApiKey', { providerId, apiKey }),
   credentialStatus: (providerId) => ipcRenderer.invoke('providers:credentialStatus', { providerId }),
   testProvider: (providerId) => ipcRenderer.invoke('providers:test', { providerId }),

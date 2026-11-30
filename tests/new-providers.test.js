@@ -11,7 +11,7 @@ const { EdenAiAdapter } = require('../electron/adapters/edenai-adapter');
 const { mapHttpError } = require('../electron/adapters/base-adapter');
 const { parseWorkbook } = require('../electron/services/excel-importer');
 const { ConfigManager } = require('../electron/services/config-manager');
-const { pickVisionTarget, describeReference, enhancePrompt } = require('../electron/services/vision-service');
+const { pickVisionTarget, describeReference, enhancePrompt, transcribeAudio } = require('../electron/services/vision-service');
 const { row, workbookBuffer, PNG_1PX } = require('./workbook-helper');
 import { rankCandidates, candidatesWithPreferred, costTier } from '../src/utils/modelRank.js';
 import { applyMode, sizeForAspect } from '../src/utils/modes.js';
@@ -244,6 +244,25 @@ describe('vision service', () => {
     expect(seenBody.messages[0].content).toContain('does NOT know celebrities');
     expect(out.prompt).toContain('arms stretched wide open');
     expect(out.visionModelName).toBe('Gemini Flash');
+  });
+  it('transcribeAudio sends an input_audio part and returns the transcript', async () => {
+    let seenBody = null;
+    const fetchImpl = fakeFetch(async (url, opts) => {
+      seenBody = JSON.parse(opts.body);
+      return res({ ctype: 'application/json', jsonBody: { choices: [{ message: { content: 'ek ghar banao pahadon ke saamne' } }] } });
+    });
+    const out = await transcribeAudio({ config: cfg, getKey: () => 'k', audioBase64: 'UklGRg==', format: 'wav', fetchImpl });
+    const parts = seenBody.messages[0].content;
+    expect(parts[0].type).toBe('text');
+    expect(parts[0].text).toContain('Transcribe');
+    expect(parts[1].type).toBe('input_audio');
+    expect(parts[1].input_audio.data).toBe('UklGRg==');
+    expect(parts[1].input_audio.format).toBe('wav');
+    expect(out.transcript).toBe('ek ghar banao pahadon ke saamne');
+  });
+  it('transcribeAudio rejects an empty transcript with a speak-up message', async () => {
+    const fetchImpl = fakeFetch(async () => res({ ctype: 'application/json', jsonBody: { choices: [{ message: { content: '  ' } }] } }));
+    await expect(transcribeAudio({ config: cfg, getKey: () => 'k', audioBase64: 'AAAA', fetchImpl })).rejects.toMatchObject({ code: 'EMPTY_TRANSCRIPT' });
   });
 });
 

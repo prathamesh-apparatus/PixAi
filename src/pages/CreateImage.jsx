@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Wand2, Square, Pencil, ChevronsUp, Sparkles, Shuffle, Image as ImageIcon, Clapperboard, Camera, Sun, Shirt, Plus, X, Send } from 'lucide-react';
+import { Wand2, Square, Pencil, ChevronsUp, Sparkles, Shuffle, Image as ImageIcon, Clapperboard, Camera, Sun, Shirt, Plus, X, Send, Mic } from 'lucide-react';
 import PromptEditor from '../components/PromptEditor';
 import ImagePreview from '../components/ImagePreview';
 import { api } from '../services/api';
@@ -7,6 +7,7 @@ import { useToast } from '../components/Toasts';
 import { rankCandidates, candidatesWithPreferred, priceClass, classifyCategory, modelAvailability } from '../utils/modelRank';
 import { compilePrompt } from '../utils/promptCompiler';
 import { MODES, getMode, applyMode, ASPECTS, sizeForAspect } from '../utils/modes';
+import { startRecording } from '../utils/wavRecorder';
 
 const MAX_REF_IMAGES = 4; // reference images per generation (vision merges them)
 const AUTO_BUDGET_MS = 120000; // total wall-clock budget for one auto run
@@ -52,6 +53,9 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   const [modeOption, setModeOption] = useState('');
   const [backgroundText, setBackgroundText] = useState('');
   const [refImages, setRefImages] = useState([]); // [{ dataUrl, name }] — up to MAX_REF_IMAGES
+  const [recording, setRecording] = useState(false);
+  const recRef = useRef(null);
+  const recTimerRef = useRef(null);
   const [aspect, setAspect] = useState('Auto');
   const [stylePreset, setStylePreset] = useState('none');
   const [count, setCount] = useState(1);
@@ -142,6 +146,39 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
       : [...cur, { dataUrl: String(reader.result), name: f.name || 'pasted-image.png' }]));
     reader.onerror = () => toast('Could not read that image file.', 'error');
     reader.readAsDataURL(f);
+  }
+
+  // Voice prompt (Ray): records the default input device (laptop mic, or
+  // buds/headset when they are the Windows default), transcribes it with
+  // the workbook's Gemini-class chat model, and drops the words into the
+  // prompt box. 60-second cap per recording.
+  async function toggleMic() {
+    if (recording) {
+      const handle = recRef.current; recRef.current = null;
+      if (recTimerRef.current) { clearTimeout(recTimerRef.current); recTimerRef.current = null; }
+      setRecording(false);
+      if (!handle) return;
+      try {
+        const audio = await handle.stop();
+        toast('Transcribing your voice…', 'info');
+        const out = await api.transcribeAudio(audio, 'wav');
+        if (out && out.ok && out.transcript) {
+          setPrompt((cur) => (cur && cur.trim() ? `${cur.replace(/\s+$/, '')} ${out.transcript}` : out.transcript));
+          toast(`Heard: "${out.transcript.slice(0, 90)}"`, 'success');
+        } else {
+          toast((out && out.error) || 'Voice transcription failed.', 'error');
+        }
+      } catch { toast('Voice transcription failed.', 'error'); }
+      return;
+    }
+    try {
+      const handle = await startRecording();
+      recRef.current = handle;
+      setRecording(true);
+      recTimerRef.current = setTimeout(() => { if (recRef.current) toggleMic(); }, 60000);
+    } catch {
+      toast('Microphone not available — allow mic access in Windows Settings, or check your headset / buds connection.', 'error');
+    }
   }
 
   function removeRefImage(i) {
@@ -468,10 +505,16 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
                   title="Add reference images — add or paste up to 4" onClick={() => fileRef.current && fileRef.current.click()}>
                   <Plus size={16} />
                 </button>
+                <button className={`w-8 h-8 rounded-full grid place-items-center border transition-colors shrink-0 ${recording ? 'bg-rose-500 border-rose-500 text-white animate-pulse' : 'border-line bg-white text-[#23402c] hover:bg-panel'}`}
+                  title={recording ? 'Stop recording' : 'Speak your prompt — uses your default mic, or your buds/headset when connected'} onClick={toggleMic}>
+                  <Mic size={15} />
+                </button>
                 <span className="text-[11px] text-mute truncate">
-                  {refImages.length
-                    ? `${refImages.length} image${refImages.length > 1 ? 's' : ''} attached — a vision model turns them + your prompt into the generation prompt.`
-                    : 'Add or paste images as reference · Ctrl+Enter to generate.'}
+                  {recording
+                    ? 'Listening… speak now — tap the mic again when done.'
+                    : refImages.length
+                      ? `${refImages.length} image${refImages.length > 1 ? 's' : ''} attached — a vision model turns them + your prompt into the generation prompt.`
+                      : 'Add or paste images as reference · Ctrl+Enter to generate.'}
                 </span>
                 <button onClick={busy ? cancel : generate} title={busy ? 'Stop generating' : 'Generate image'}
                   className="ml-auto w-10 h-10 rounded-full grid place-items-center text-white shadow-md shadow-green-600/25 transition-transform hover:scale-105 active:scale-95 shrink-0"

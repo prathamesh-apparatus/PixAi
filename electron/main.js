@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, protocol, safeStorage, dialog, net, Menu } = require('electron');
+const { app, BrowserWindow, protocol, safeStorage, dialog, net, Menu, session } = require('electron');
 const { pathToFileURL } = require('url');
 const { ConfigManager } = require('./services/config-manager');
 const { CredentialManager } = require('./services/credential-manager');
@@ -100,6 +100,12 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  // Voice prompts (Ray): allow the renderer to use the microphone —
+  // whichever input Windows has as default (laptop mic, or buds /
+  // headset when connected). Nothing else is granted.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(permission === 'media');
+  });
   // An explicit menu WITH the standard Edit roles (Ray): without it,
   // text-box shortcuts like Ctrl+Z / Ctrl+Shift+Z / Ctrl+C / Ctrl+V /
   // Ctrl+A are not routed to inputs reliably on Windows. The bar itself

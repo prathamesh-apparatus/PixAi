@@ -148,4 +148,54 @@ async function enhancePrompt({ config, getKey, userPrompt, fetchImpl = fetch }) 
   return { prompt, visionModelName: model.name, visionProviderName: provider.name };
 }
 
-module.exports = { pickVisionTarget, describeReference, enhancePrompt, VISION_HINT };
+const TRANSCRIBE_INSTRUCTION = 'Transcribe the attached audio exactly as spoken. The speaker may mix English and Hindi (Hinglish) — write it the way it was said, in Roman script. Reply with ONLY the transcript — no explanations, no quotes, no preamble. If the audio is silent or unintelligible, reply with an empty message.';
+
+/** Voice prompt (Ray): the renderer records the default input device
+ *  (laptop mic, or buds/headset when they are the system default) as a
+ *  16 kHz WAV and sends the base64 here; the workbook's Gemini-class
+ *  chat model transcribes it (Gemini understands audio natively). */
+async function transcribeAudio({ config, getKey, audioBase64, format = 'wav', fetchImpl = fetch }) {
+  const target = pickVisionTarget(config);
+  if (!target) {
+    throw new AdapterError('No chat model is available to transcribe voice prompts.', { code: 'VISION_UNAVAILABLE' });
+  }
+  const { provider, model } = target;
+  const apiKey = getKey(provider.id);
+  if (!apiKey) {
+    throw new AdapterError(`No API key saved for ${provider.name}, which is needed for voice prompts.`, { code: 'AUTH_FAILED' });
+  }
+  const base = (provider.baseUrl || '').replace(/\/+$/, '');
+  if (!base) throw new AdapterError(`${provider.name} has no Base URL in the workbook.`, { code: 'CONFIG_MISSING' });
+  const res = await fetchWithTimeout(fetchImpl, `${base}/chat/completions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: model.vendorModelId,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'text', text: TRANSCRIBE_INSTRUCTION },
+          { type: 'input_audio', input_audio: { data: String(audioBase64 || ''), format } },
+        ],
+      }],
+      temperature: 0,
+      max_tokens: 500,
+    }),
+  }, 60000);
+  const text = await res.text();
+  if (!res.ok) {
+    let detail = text.slice(0, 200);
+    try { const j = JSON.parse(text); detail = (j.error && j.error.message) || detail; } catch { /* keep raw */ }
+    throw new AdapterError(`${provider.name} could not transcribe the audio: ${detail}`, { code: 'TRANSCRIBE_FAILED', diagnostic: `HTTP ${res.status}: ${detail}` });
+  }
+  let j;
+  try { j = JSON.parse(text); } catch { throw new AdapterError('The chat model returned an unreadable response.', { code: 'BAD_RESPONSE' }); }
+  const msg = j.choices && j.choices[0] && j.choices[0].message;
+  let content = msg && msg.content;
+  if (Array.isArray(content)) content = content.map((c) => (typeof c === 'string' ? c : (c.text || ''))).join(' ');
+  const transcript = String(content || '').trim().replace(/^["']|["']$/g, '');
+  if (!transcript) throw new AdapterError('I could not hear anything in that recording — try speaking a little closer to the mic.', { code: 'EMPTY_TRANSCRIPT' });
+  return { transcript, visionModelName: model.name, visionProviderName: provider.name };
+}
+
+module.exports = { pickVisionTarget, describeReference, enhancePrompt, transcribeAudio, VISION_HINT };
