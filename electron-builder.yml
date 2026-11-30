@@ -1,5 +1,5 @@
 appId: com.apparatus.pixai
-productName: AI Creative Studio
+productName: PixAi
 copyright: Copyright © 2026 Apparatus Solutions
 directories:
   output: release
@@ -10,14 +10,14 @@ files:
 win:
   target:
     - nsis
-  artifactName: AI-Creative-Studio-Setup.${ext}
+  artifactName: PixAi-Setup.${ext}
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: AI Creative Studio
-  uninstallDisplayName: AI Creative Studio
+  shortcutName: PixAi
+  uninstallDisplayName: PixAi
 mac:
   target:
     - dmg
