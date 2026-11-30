@@ -86,4 +86,60 @@ async function describeReference({ config, getKey, imageDataUrl, userPrompt = ''
   return { prompt, visionModelName: model.name, visionProviderName: provider.name };
 }
 
-module.exports = { pickVisionTarget, describeReference, VISION_HINT };
+/**
+ * Prompt understanding (Ray): image models do not know celebrities,
+ * characters, brands or famous poses by name — "Shah Rukh Khan iconic
+ * pose" means nothing to FLUX. Before generating, a chat model from the
+ * workbook (Gemini first) rewrites the user's prompt into a concrete
+ * visual description: names become appearance + clothing + pose, and
+ * words that must appear as text in the image stay quoted and exact.
+ */
+const ENHANCE_INSTRUCTION = [
+  'You are a prompt engineer for a text-to-image model that does NOT know celebrities, characters, brands or famous poses by name.',
+  'Rewrite the user prompt into ONE rich, concrete visual description the image model can draw.',
+  'Rules:',
+  '1. If the prompt names a real person, celebrity, fictional character, brand, or a famous pose/scene/style, do NOT repeat the name — describe the visible appearance, face type, hair, clothing, pose and setting instead. Example: "Shah Rukh Khan iconic pose" becomes "a handsome Indian man with short black hair wearing a black jacket, standing with both arms stretched wide open in a signature romantic hero pose, gentle smile".',
+  '2. Keep any words that must appear as TEXT inside the image in double quotes, spelled exactly as the user wrote them.',
+  '3. Add helpful visual detail: subject, clothing, pose, expression, setting, background, lighting, mood, art style.',
+  '4. Reply with ONLY the rewritten prompt — no explanations, no preamble. Maximum 130 words.',
+].join('\n');
+
+async function enhancePrompt({ config, getKey, userPrompt, fetchImpl = fetch }) {
+  const target = pickVisionTarget(config);
+  if (!target) {
+    throw new AdapterError('No chat model is available to rewrite the prompt.', { code: 'VISION_UNAVAILABLE' });
+  }
+  const { provider, model } = target;
+  const apiKey = getKey(provider.id);
+  if (!apiKey) {
+    throw new AdapterError(`No API key saved for ${provider.name}, which is needed to understand prompts.`, { code: 'AUTH_FAILED' });
+  }
+  const base = (provider.baseUrl || '').replace(/\/+$/, '');
+  if (!base) throw new AdapterError(`${provider.name} has no Base URL in the workbook.`, { code: 'CONFIG_MISSING' });
+  const res = await fetchWithTimeout(fetchImpl, `${base}/chat/completions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: model.vendorModelId,
+      messages: [{ role: 'user', content: `${ENHANCE_INSTRUCTION}\n\nUser prompt: ${String(userPrompt || '').trim()}` }],
+      temperature: 0.3,
+      max_tokens: 400,
+    }),
+  }, 60000);
+  const text = await res.text();
+  if (!res.ok) {
+    let detail = text.slice(0, 200);
+    try { const j = JSON.parse(text); detail = (j.error && j.error.message) || detail; } catch { /* keep raw */ }
+    throw new AdapterError(`${provider.name} could not rewrite the prompt: ${detail}`, { code: 'ENHANCE_FAILED', diagnostic: `HTTP ${res.status}: ${detail}` });
+  }
+  let j;
+  try { j = JSON.parse(text); } catch { throw new AdapterError('The chat model returned an unreadable response.', { code: 'BAD_RESPONSE' }); }
+  const msg = j.choices && j.choices[0] && j.choices[0].message;
+  let content = msg && msg.content;
+  if (Array.isArray(content)) content = content.map((c) => (typeof c === 'string' ? c : (c.text || ''))).join(' ');
+  const prompt = String(content || '').trim().replace(/^["']|["']$/g, '');
+  if (!prompt || prompt.length > 2500) throw new AdapterError('The chat model returned an unusable prompt rewrite.', { code: 'BAD_RESPONSE' });
+  return { prompt, visionModelName: model.name, visionProviderName: provider.name };
+}
+
+module.exports = { pickVisionTarget, describeReference, enhancePrompt, VISION_HINT };

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Wand2, Square, Pencil, ChevronsUp, Sparkles, Shuffle, Image as ImageIcon, Clapperboard, Camera, Sun, Shirt, Paperclip, X } from 'lucide-react';
+import { Wand2, Square, Pencil, ChevronsUp, Sparkles, Shuffle, Image as ImageIcon, Clapperboard, Camera, Sun, Shirt, Paperclip, X, Send } from 'lucide-react';
 import PromptEditor from '../components/PromptEditor';
 import ImagePreview from '../components/ImagePreview';
 import { api } from '../services/api';
@@ -281,6 +281,19 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
         basePrompt = v.prompt;
         toast(`Prompt built from your reference image by ${v.visionModelName}.`, 'info');
       }
+      // Prompt understanding (Ray): image models don't know names — a chat
+      // model first rewrites the prompt into a visual description ("Shah
+      // Rukh Khan iconic pose" → the actual arms-wide pose described).
+      // Silent fallback to the user's exact words if no chat model answers.
+      if (!refImage && (!settings || settings.enhancePrompt !== false)) {
+        setStatus('Understanding your prompt…');
+        const en = await api.enhancePrompt(basePrompt).catch(() => null);
+        if (en && en.ok && en.prompt) {
+          basePrompt = en.prompt;
+          toast(`Understood as: ${en.prompt.length > 110 ? `${en.prompt.slice(0, 110)}…` : en.prompt}`, 'info');
+        }
+        setStatus('');
+      }
       const { prompt: modePrompt } = applyMode(mode, basePrompt, { optionId: modeOption, backgroundText });
       const styleSuffix = (STYLE_PRESETS.find((s) => s.id === stylePreset) || {}).suffix || '';
       const finalPrompt = styleSuffix ? `${modePrompt.replace(/[.\s]+$/, '')}, ${styleSuffix}` : modePrompt;
@@ -445,7 +458,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
                 <button onClick={busy ? cancel : generate} title={busy ? 'Stop generating' : 'Generate image'}
                   className="mt-auto w-10 h-10 rounded-full grid place-items-center text-white shadow-md shadow-green-600/25 transition-transform hover:scale-105 active:scale-95"
                   style={{ background: 'linear-gradient(135deg, #2fbf5a, #16a34a)' }}>
-                  {busy ? <Square size={15} /> : <Sparkles size={17} />}
+                  {busy ? <Square size={15} /> : <Send size={16} />}
                 </button>
               </div>
               <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pickRefImage} />

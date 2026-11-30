@@ -149,6 +149,21 @@ function registerConfigIpc(ctx) {
       return { ok: false, error: e.message, code: e.code || 'VISION_FAILED', diagnostic: e.diagnostic || '' };
     }
   });
+  ipcMain.handle('vision:enhance', async (_e, payload) => {
+    obj(payload);
+    const userPrompt = str(payload.prompt, { max: 4000, name: 'prompt' });
+    const { enhancePrompt } = require('../services/vision-service');
+    try {
+      const out = await enhancePrompt({
+        config: configManager.load(),
+        getKey: (pid) => credentialManager.getKey(pid),
+        userPrompt,
+      });
+      return { ok: true, ...out };
+    } catch (e) {
+      return { ok: false, error: e.message, code: e.code || 'ENHANCE_FAILED', diagnostic: e.diagnostic || '' };
+    }
+  });
   ipcMain.handle('providers:setApiKey', (_e, payload) => {
     obj(payload);
     const pid = id(payload.providerId, 'providerId');

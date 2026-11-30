@@ -11,7 +11,7 @@ const { EdenAiAdapter } = require('../electron/adapters/edenai-adapter');
 const { mapHttpError } = require('../electron/adapters/base-adapter');
 const { parseWorkbook } = require('../electron/services/excel-importer');
 const { ConfigManager } = require('../electron/services/config-manager');
-const { pickVisionTarget, describeReference } = require('../electron/services/vision-service');
+const { pickVisionTarget, describeReference, enhancePrompt } = require('../electron/services/vision-service');
 const { row, workbookBuffer, PNG_1PX } = require('./workbook-helper');
 import { rankCandidates, candidatesWithPreferred, costTier } from '../src/utils/modelRank.js';
 import { applyMode, sizeForAspect } from '../src/utils/modes.js';
@@ -218,6 +218,19 @@ describe('vision service', () => {
     expect(seenBody.model).toBe('gemini-3.1-flash-lite');
     expect(seenBody.messages[0].content[1].image_url.url).toBe('data:image/png;base64,AAAA');
     expect(out.prompt).toBe('a red apple on a wooden table, studio light');
+  });
+  it('enhancePrompt rewrites a named-reference prompt via the chat model (text only, no image)', async () => {
+    let seenBody = null;
+    const fetchImpl = fakeFetch(async (url, opts) => {
+      seenBody = JSON.parse(opts.body);
+      return res({ ctype: 'application/json', jsonBody: { choices: [{ message: { content: 'a handsome Indian man in a black jacket, arms stretched wide open in a signature romantic hero pose' } }] } });
+    });
+    const out = await enhancePrompt({ config: cfg, getKey: () => 'k', userPrompt: 'man in Shah Rukh Khan iconic pose', fetchImpl });
+    expect(seenBody.model).toBe('gemini-3.1-flash-lite');
+    expect(seenBody.messages[0].content).toContain('Shah Rukh Khan iconic pose');
+    expect(seenBody.messages[0].content).toContain('does NOT know celebrities');
+    expect(out.prompt).toContain('arms stretched wide open');
+    expect(out.visionModelName).toBe('Gemini Flash');
   });
 });
 

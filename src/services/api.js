@@ -26,6 +26,7 @@ export const api = bridge || {
   deleteModel: fallback(emptyConfig),
   resetModelState: fallback(emptyConfig),
   describeReference: fallback({ ok: false, error: 'Reference images are available in the desktop app.' }),
+  enhancePrompt: fallback({ ok: false, error: 'Prompt understanding is available in the desktop app.' }),
   setApiKey: fallback({ ok: false }),
   credentialStatus: fallback({ hasApiKey: false, secure: false }),
   testProvider: fallback({ ok: false, message: 'Available in the desktop app.' }),
