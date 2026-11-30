@@ -124,6 +124,48 @@ describe('unavailable models are hidden (v14)', () => {
   });
 });
 
+describe('outdated models — failed repeatedly, never succeeded', () => {
+  it('a model with 2+ failures and 0 successes is skipped by Auto and unavailable in Manual', () => {
+    const dead = M('dead', 'black-forest-labs/flux.2-klein-4b', { stats: { ok: 0, fail: 2, avgMs: 9000, byCategory: {} } });
+    const alive = M('alive', 'black-forest-labs/flux.2-klein-9b', { stats: { ok: 3, fail: 2, avgMs: 8000, byCategory: {} } });
+    const ranked = rankCandidates([P('nvidia-nim-main', 'nvidia', [dead, alive])], { freeOnly: true, category: 'general', prompt: 'a house' });
+    expect(ranked.map((r) => r.modelId)).toEqual(['alive']);
+    expect(modelAvailability(dead)).toBe('unavailable');
+    expect(modelAvailability(alive)).toBe('available');
+  });
+  it('one failure does not ban a model, and a model with any success stays in', () => {
+    const once = M('once', 'black-forest-labs/flux.2-klein-4b', { stats: { ok: 0, fail: 1, avgMs: 0, byCategory: {} } });
+    const mixed = M('mixed', 'black-forest-labs/flux.2-klein-9b', { stats: { ok: 1, fail: 5, avgMs: 0, byCategory: {} } });
+    const ranked = rankCandidates([P('nvidia-nim-main', 'nvidia', [once, mixed])], { freeOnly: true, category: 'general', prompt: 'a house' });
+    expect(ranked.map((r) => r.modelId).sort()).toEqual(['mixed', 'once']);
+    expect(modelAvailability(once)).toBe('available');
+  });
+  it('re-import preserves stats + cooldown; Reset state clears stats for a full revive', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixai-rank-'));
+    const cm = new ConfigManager(dir);
+    const parsed = {
+      sourceFile: 't.xlsx',
+      providers: [{ id: 'nvidia-nim-main', name: 'nvidia-nim-main', adapterRaw: 'OpenAI', baseUrl: 'https://integrate.api.nvidia.com/v1', models: [{ id: 'nvidia-nim-main::black-forest-labs/flux.2-klein-4b', name: 'Klein', vendorModelId: 'black-forest-labs/flux.2-klein-4b', status: 'active' }] }],
+      chatProviders: [], credentials: {}, warnings: [], stats: { nonImageModelCount: 0 },
+    };
+    cm.commitImport(parsed, {});
+    cm.update((cfg) => {
+      const m = cfg.providers[0].models[0];
+      m.stats = { ok: 0, fail: 3, avgMs: 5000, byCategory: {} };
+      m.cooldownUntil = '2999-01-01T00:00:00.000Z';
+    });
+    cm.commitImport(parsed, {}); // re-import must NOT wipe the learning
+    let m = cm.load().providers[0].models[0];
+    expect(m.stats).toEqual({ ok: 0, fail: 3, avgMs: 5000, byCategory: {} });
+    expect(m.cooldownUntil).toBe('2999-01-01T00:00:00.000Z');
+    cm.resetModelState('nvidia-nim-main', m.id);
+    m = cm.load().providers[0].models[0];
+    expect(m.stats).toBeNull();
+    expect(m.testState).toBe('not-tested');
+    expect(m.cooldownUntil).toBeFalsy();
+  });
+});
+
 describe('prompt compiler', () => {
   it('extracts quoted text in both quote styles', () => {
     expect(extractQuotedText('poster saying "Happy Wedding" and “Sale”')).toEqual(['Happy Wedding', 'Sale']);

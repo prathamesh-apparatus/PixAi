@@ -115,9 +115,19 @@ const HEALTH = { 'tested-ok': 1, 'not-tested': 0.8, 'rate-limited': 0.35, 'quota
  *  'cooling'     — rate-limited / free quota ended, back after cooldown.
  *  'available'   — in the pool.
  */
+/** A model that has failed at least twice and NEVER succeeded is treated
+ *  as outdated — whatever the error was (dead endpoint, repeated 500s,
+ *  timeouts): retrying it on every Auto run just wastes attempts (Ray).
+ *  Settings → Reset state clears the stats and revives it. */
+export function isDeadFromStats(model) {
+  const s = model && model.stats;
+  return !!(s && (s.ok || 0) === 0 && (s.fail || 0) >= 2);
+}
+
 export function modelAvailability(model, now = Date.now()) {
   if (!model) return 'unavailable';
   if (model.testState === 'model-not-found' || model.testState === 'auth-failed') return 'unavailable';
+  if (isDeadFromStats(model)) return 'unavailable';
   return coolingUntil(model, now) > now ? 'cooling' : 'available';
 }
 
@@ -188,6 +198,7 @@ export function rankCandidates(providers, opts = {}) {
       // manageable in Settings, where Reset state revives them after the
       // workbook or the key is fixed.
       if (m.testState === 'model-not-found' || m.testState === 'auth-failed') continue;
+      if (isDeadFromStats(m)) continue; // failed repeatedly, never worked — outdated
       const price = priceClass(p, m);
       if (freeOnly && price !== 'free') { blockedPaid++; continue; }
       const entry = {

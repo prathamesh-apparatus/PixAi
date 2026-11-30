@@ -316,9 +316,13 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
         const out = await runAuto(finalPrompt, genSettings, null, { category });
         if (!out) break;
         if (out.cancelled) break;
+        // SUCCESS FIRST: a successful runAuto result also carries the
+        // (possibly empty) failures array of the models tried before it —
+        // checking `out.failures` first mistook every success for a total
+        // failure, so the image was saved to the Library but never put on
+        // the Player. That was Ray's recurring "image doesn't show" bug.
+        if (out.res) { if (!firstOut) firstOut = out; made.push(...out.res.images); continue; }
         if (out.failures) { if (n === 0) reportAllFailed(out.failures); break; }
-        if (!firstOut) firstOut = out;
-        made.push(...out.res.images);
       }
       if (made.length) {
         setResult(made[0]);

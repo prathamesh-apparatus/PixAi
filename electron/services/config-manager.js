@@ -78,6 +78,11 @@ class ConfigManager {
           enabled: cm ? cm.enabled !== false : true,
           testState: cm ? (cm.testState || 'not-tested') : 'not-tested',
           lastTestedAt: cm ? (cm.lastTestedAt || null) : null,
+          // The router's learning survives a re-import: success/failure
+          // stats and any active cooldown carry over, so a model that
+          // keeps failing is not "fresh" again after every import.
+          stats: cm ? (cm.stats || null) : null,
+          cooldownUntil: cm ? (cm.cooldownUntil || null) : null,
         };
       });
       // Previously known models that are gone from this workbook.
@@ -159,6 +164,7 @@ class ConfigManager {
       m.testState = 'not-tested';
       m.cooldownUntil = null;
       m.lastTestedAt = null;
+      m.stats = null; // full revive: forget the failure history too
     });
   }
   /** Persist small mutations (enable/disable, test state) made outside imports. */
