@@ -260,6 +260,10 @@ describe('vision service', () => {
     expect(parts[1].input_audio.format).toBe('wav');
     expect(out.transcript).toBe('ek ghar banao pahadon ke saamne');
   });
+  it('transcribeAudio treats the [SILENCE] sentinel as no speech (anti-hallucination)', async () => {
+    const fetchImpl = fakeFetch(async () => res({ ctype: 'application/json', jsonBody: { choices: [{ message: { content: '[SILENCE]' } }] } }));
+    await expect(transcribeAudio({ config: cfg, getKey: () => 'k', audioBase64: 'AAAA', fetchImpl })).rejects.toMatchObject({ code: 'EMPTY_TRANSCRIPT' });
+  });
   it('transcribeAudio rejects an empty transcript with a speak-up message', async () => {
     const fetchImpl = fakeFetch(async () => res({ ctype: 'application/json', jsonBody: { choices: [{ message: { content: '  ' } }] } }));
     await expect(transcribeAudio({ config: cfg, getKey: () => 'k', audioBase64: 'AAAA', fetchImpl })).rejects.toMatchObject({ code: 'EMPTY_TRANSCRIPT' });

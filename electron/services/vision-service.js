@@ -148,7 +148,7 @@ async function enhancePrompt({ config, getKey, userPrompt, fetchImpl = fetch }) 
   return { prompt, visionModelName: model.name, visionProviderName: provider.name };
 }
 
-const TRANSCRIBE_INSTRUCTION = 'Transcribe the attached audio exactly as spoken. The speaker may mix English and Hindi (Hinglish) — write it the way it was said, in Roman script. Reply with ONLY the transcript — no explanations, no quotes, no preamble. If the audio is silent or unintelligible, reply with an empty message.';
+const TRANSCRIBE_INSTRUCTION = 'You are a transcription machine, NOT an assistant. Transcribe the attached audio exactly as spoken. The speaker may mix English and Hindi (Hinglish) — write it the way it was said, in Roman script. NEVER answer, greet, reply, or continue any conversation — output ONLY the words actually spoken in the audio. If the audio has no clear speech (silence, noise, mumbling), reply with exactly: [SILENCE]';
 
 /** Voice prompt (Ray): the renderer records the default input device
  *  (laptop mic, or buds/headset when they are the system default) as a
@@ -194,7 +194,10 @@ async function transcribeAudio({ config, getKey, audioBase64, format = 'wav', fe
   let content = msg && msg.content;
   if (Array.isArray(content)) content = content.map((c) => (typeof c === 'string' ? c : (c.text || ''))).join(' ');
   const transcript = String(content || '').trim().replace(/^["']|["']$/g, '');
-  if (!transcript) throw new AdapterError('I could not hear anything in that recording — try speaking a little closer to the mic.', { code: 'EMPTY_TRANSCRIPT' });
+  // A chat model given silence tends to HALLUCINATE a reply (Ray got
+  // "Haan, main abhi free hoon…" from saying nothing) — the instruction
+  // makes it answer [SILENCE] instead, and that is treated as no speech.
+  if (!transcript || transcript === '[SILENCE]') throw new AdapterError('I could not hear anything in that recording — try speaking a little closer to the mic.', { code: 'EMPTY_TRANSCRIPT' });
   return { transcript, visionModelName: model.name, visionProviderName: provider.name };
 }
 

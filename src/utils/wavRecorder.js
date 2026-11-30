@@ -62,6 +62,9 @@ export async function startRecording() {
   source.connect(processor);
   processor.connect(ctx.destination);
   return {
+    /** Returns { base64, peak, seconds } — peak/seconds let the caller
+     *  refuse near-silent recordings instead of sending them away
+     *  (a chat model hallucinates a reply when given silence). */
     async stop() {
       try { processor.disconnect(); } catch { /* already closed */ }
       try { source.disconnect(); } catch { /* already closed */ }
@@ -72,7 +75,13 @@ export async function startRecording() {
       const merged = new Float32Array(total);
       let off = 0;
       for (const c of chunks) { merged.set(c, off); off += c.length; }
-      return encodeWavBase64(downsample(merged, fromRate, 16000), 16000);
+      let peak = 0;
+      for (let i = 0; i < merged.length; i++) { const a = Math.abs(merged[i]); if (a > peak) peak = a; }
+      return {
+        base64: encodeWavBase64(downsample(merged, fromRate, 16000), 16000),
+        peak,
+        seconds: fromRate ? total / fromRate : 0,
+      };
     },
   };
 }
