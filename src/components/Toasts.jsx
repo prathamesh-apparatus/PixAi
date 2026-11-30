@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
 import { CheckCircle2, AlertTriangle, XCircle, Info } from 'lucide-react';
 
 const ToastCtx = createContext(() => {});
@@ -14,7 +14,15 @@ const BOX = { success: 'bg-[#14532d]', info: 'bg-[#14532d]', warn: 'bg-[#713f12]
 
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
+  const lastPushRef = useRef({ key: '', at: 0 });
   const push = useCallback((message, kind = 'info') => {
+    // Never spam the same message twice in quick succession (Ray's
+    // screen filled with repeated mic warnings) — identical repeats
+    // within 2.5s are dropped.
+    const key = `${kind}:${message}`;
+    const now = Date.now();
+    if (lastPushRef.current.key === key && now - lastPushRef.current.at < 2500) return;
+    lastPushRef.current = { key, at: now };
     const id = `${Date.now()}-${Math.random()}`;
     setToasts((t) => [...t, { id, message, kind }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 5200);

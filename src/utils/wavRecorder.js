@@ -49,6 +49,63 @@ function encodeWavBase64(samples, sampleRate) {
   return btoa(bin);
 }
 
+/** Streaming recorder for VOICE MODE (Ray): records continuously from
+ *  the default input device and lets the caller pull out any segment
+ *  as a WAV snapshot — voice mode transcribes a fresh segment every
+ *  few seconds so words keep landing in the prompt box while he talks.
+ *  segment(fromSample) → { base64, peak, seconds, endSample }. */
+export async function startStreamingRecorder() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx();
+  const source = ctx.createMediaStreamSource(stream);
+  const processor = ctx.createScriptProcessor(4096, 1, 1);
+  const chunks = [];
+  let total = 0;
+  processor.onaudioprocess = (e) => {
+    const d = new Float32Array(e.inputBuffer.getChannelData(0));
+    chunks.push(d);
+    total += d.length;
+  };
+  source.connect(processor);
+  processor.connect(ctx.destination);
+  const fromRate = ctx.sampleRate;
+  function slice(fromSample, toSample) {
+    const out = new Float32Array(Math.max(0, toSample - fromSample));
+    let written = 0;
+    let pos = 0;
+    for (const c of chunks) {
+      const cStart = pos;
+      const cEnd = pos + c.length;
+      pos = cEnd;
+      const s = Math.max(fromSample, cStart);
+      const e = Math.min(toSample, cEnd);
+      if (e > s) { out.set(c.subarray(s - cStart, e - cStart), written); written += e - s; }
+    }
+    return out.subarray(0, written);
+  }
+  return {
+    sampleRate: fromRate,
+    segment(fromSample) {
+      const seg = slice(fromSample, total);
+      let peak = 0;
+      for (let i = 0; i < seg.length; i++) { const a = Math.abs(seg[i]); if (a > peak) peak = a; }
+      return {
+        base64: encodeWavBase64(downsample(seg, fromRate, 16000), 16000),
+        peak,
+        seconds: fromRate ? seg.length / fromRate : 0,
+        endSample: total,
+      };
+    },
+    async stop() {
+      try { processor.disconnect(); } catch { /* already closed */ }
+      try { source.disconnect(); } catch { /* already closed */ }
+      stream.getTracks().forEach((t) => t.stop());
+      await ctx.close();
+    },
+  };
+}
+
 /** Start recording. Resolves to a handle whose stop() returns the
  *  base64 WAV. Throws when no microphone is available/allowed. */
 export async function startRecording() {

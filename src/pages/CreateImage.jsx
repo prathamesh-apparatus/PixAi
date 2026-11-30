@@ -8,8 +8,8 @@ import { useToast } from '../components/Toasts';
 import { rankCandidates, candidatesWithPreferred, priceClass, classifyCategory, modelAvailability } from '../utils/modelRank';
 import { compilePrompt } from '../utils/promptCompiler';
 import { MODES, getMode, applyMode, ASPECTS, sizeForAspect } from '../utils/modes';
-import { startRecording } from '../utils/wavRecorder';
-import { createDictation } from '../utils/liveDictation';
+import { startStreamingRecorder } from '../utils/wavRecorder';
+import { mergeTranscript } from '../utils/voice';
 
 const MAX_REF_IMAGES = 4; // reference images per generation (vision merges them)
 const AUTO_BUDGET_MS = 120000; // total wall-clock budget for one auto run
@@ -55,12 +55,8 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   const [modeOption, setModeOption] = useState('');
   const [backgroundText, setBackgroundText] = useState('');
   const [refImages, setRefImages] = useState([]); // [{ dataUrl, name }] — up to MAX_REF_IMAGES
-  const [recording, setRecording] = useState(false);
-  const [micMode, setMicMode] = useState(''); // 'live' | 'record'
-  const recRef = useRef(null);
-  const recTimerRef = useRef(null);
-  const liveRef = useRef(null);
-  const dictBaseRef = useRef('');
+  const [voiceOn, setVoiceOn] = useState(false);
+  const voiceRef = useRef(null); // { rec, committed, busy, fails, timer }
   const [aspect, setAspect] = useState('Auto');
   const [stylePreset, setStylePreset] = useState('none');
   const [count, setCount] = useState(1);
@@ -154,84 +150,70 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
     reader.readAsDataURL(f);
   }
 
-  // Voice prompt (Ray): LIVE dictation first — words type into the box
-  // in real time as he speaks (default input device: laptop mic, or
-  // buds/headset when they are the Windows default). Only when live
-  // dictation is unavailable in this runtime does it fall back to
-  // record + transcribe — and that path refuses near-silent audio,
-  // because a chat model given silence hallucinates a reply.
-  function joinPrompt(base, add) {
-    const b = (base || '').replace(/\s+$/, '');
-    return b ? `${b} ${add}` : add;
+  // VOICE MODE (Ray): tap the mic and just talk — the app records
+  // continuously (default input: laptop mic, or buds/headset when they
+  // are the Windows default) and transcribes a fresh chunk every few
+  // seconds with the workbook's Gemini model, so his words keep landing
+  // in the prompt box while he speaks. NO toasts while voice mode runs:
+  // silence is skipped silently, and only a repeated provider failure
+  // stops it (with one message). Tap the mic again — or press send —
+  // to stop. (True word-by-word streaming needs a streaming speech
+  // service; the workbook's models answer per chunk, so chunks it is.)
+  async function flushVoiceChunk(v, final) {
+    if (!v || v.busy) return;
+    const overlap = final ? 0 : Math.round(0.8 * v.rec.sampleRate);
+    const from = Math.max(0, v.committed - overlap);
+    const seg = v.rec.segment(from);
+    if (!final && seg.seconds < 1.4) return;
+    if (seg.peak < 0.02) { v.committed = seg.endSample; return; } // silence — skip silently
+    v.busy = true;
+    try {
+      const out = await api.transcribeAudio(seg.base64, 'wav');
+      if (out && out.ok && out.transcript) {
+        v.fails = 0;
+        v.committed = seg.endSample;
+        setPrompt((cur) => mergeTranscript(cur, out.transcript));
+      } else if (out && out.code === 'EMPTY_TRANSCRIPT') {
+        v.committed = seg.endSample; // model heard no words — skip silently
+      } else if (!final) {
+        v.fails += 1;
+        if (v.fails >= 3) {
+          const msg = (out && out.error) || 'Voice transcription failed.';
+          stopVoice(false);
+          toast(msg, 'error');
+        }
+      }
+    } catch {
+      if (!final) {
+        v.fails += 1;
+        if (v.fails >= 3) { stopVoice(false); toast('Voice transcription failed — check your connection and try the mic again.', 'error'); }
+      }
+    } finally { v.busy = false; }
   }
 
-  async function startRecordFallback() {
-    try {
-      const handle = await startRecording();
-      recRef.current = handle;
-      setMicMode('record');
-      setRecording(true);
-      recTimerRef.current = setTimeout(() => { if (recRef.current) toggleMic(); }, 60000);
-    } catch {
-      toast('Microphone not available — allow mic access in Windows Settings, or check your headset / buds connection.', 'error');
-    }
+  async function stopVoice(flush) {
+    const v = voiceRef.current;
+    if (!v) return;
+    voiceRef.current = null;
+    setVoiceOn(false);
+    if (v.timer) clearInterval(v.timer);
+    if (flush) { try { await flushVoiceChunk(v, true); } catch { /* keep the words already in the box */ } }
+    try { await v.rec.stop(); } catch { /* already stopped */ }
   }
 
   async function toggleMic() {
-    // Live dictation running → stop it.
-    if (liveRef.current) {
-      const d = liveRef.current; liveRef.current = null;
-      setRecording(false); setMicMode('');
-      d.stop();
+    if (voiceRef.current) { await stopVoice(true); return; }
+    let rec;
+    try {
+      rec = await startStreamingRecorder();
+    } catch {
+      toast('Microphone not available — allow mic access in Windows Settings, or check your headset / buds connection.', 'error');
       return;
     }
-    // Record-fallback running → stop, guard silence, transcribe.
-    if (recRef.current) {
-      const handle = recRef.current; recRef.current = null;
-      if (recTimerRef.current) { clearTimeout(recTimerRef.current); recTimerRef.current = null; }
-      setRecording(false); setMicMode('');
-      try {
-        const { base64, peak, seconds } = await handle.stop();
-        if (seconds < 0.6 || peak < 0.02) {
-          toast('I heard nothing — tap the mic and speak a little louder, closer to the mic.', 'warn');
-          return;
-        }
-        toast('Transcribing your voice…', 'info');
-        const out = await api.transcribeAudio(base64, 'wav');
-        if (out && out.ok && out.transcript) {
-          setPrompt((cur) => joinPrompt(cur, out.transcript));
-          toast(`Heard: "${out.transcript.slice(0, 90)}"`, 'success');
-        } else {
-          toast((out && out.error) || 'Voice transcription failed.', 'error');
-        }
-      } catch { toast('Voice transcription failed.', 'error'); }
-      return;
-    }
-    // Start live dictation.
-    const dict = createDictation({
-      onInterim: (text) => setPrompt(joinPrompt(dictBaseRef.current, text)),
-      onFinal: (text) => { dictBaseRef.current = joinPrompt(dictBaseRef.current, text); setPrompt(dictBaseRef.current); },
-      onError: (err) => {
-        if (err === 'not-allowed' || err === 'audio-capture') {
-          liveRef.current = null; setRecording(false); setMicMode('');
-          toast('Microphone not available — allow mic access in Windows Settings, or check your headset / buds connection.', 'error');
-        } else if (err === 'network' || err === 'service-not-allowed') {
-          liveRef.current = null; setRecording(false); setMicMode('');
-          toast('Live dictation is not available here — recording instead: speak, then tap the mic again and I will type it in.', 'warn');
-          startRecordFallback();
-        }
-      },
-      onEnd: () => { if (liveRef.current) { liveRef.current = null; setRecording(false); setMicMode(''); } },
-    });
-    if (dict) {
-      dictBaseRef.current = prompt;
-      liveRef.current = dict;
-      setMicMode('live');
-      setRecording(true);
-      dict.start();
-      return;
-    }
-    startRecordFallback();
+    const v = { rec, committed: 0, busy: false, fails: 0, timer: null };
+    voiceRef.current = v;
+    setVoiceOn(true);
+    v.timer = setInterval(() => { flushVoiceChunk(v, false); }, 2800);
   }
 
   function removeRefImage(i) {
@@ -367,6 +349,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
 
   async function generate() {
     if (busy) return;
+    if (voiceRef.current) await stopVoice(true); // sending ends voice mode, keeping the last words
     if (!prompt.trim() && !refImages.length) { toast('Write a prompt first.', 'warn'); return; }
     if (mode === 'edit' && !refImages.length) { toast('Edit mode needs a reference image — add one with the + button in the gen box.', 'warn'); return; }
     if (selectionMode === 'manual' && (!manualProvider || !manualModel)) { toast('In Manual mode, select a provider and a model to test first.', 'warn'); return; }
@@ -580,13 +563,13 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
                   title="Add reference images — add or paste up to 4" onClick={() => fileRef.current && fileRef.current.click()}>
                   <Plus size={16} />
                 </button>
-                <button className={`w-8 h-8 rounded-full grid place-items-center border transition-colors shrink-0 ${recording ? 'bg-rose-500 border-rose-500 text-white animate-pulse' : 'border-line bg-white text-[#23402c] hover:bg-panel'}`}
-                  title={recording ? 'Stop recording' : 'Speak your prompt — uses your default mic, or your buds/headset when connected'} onClick={toggleMic}>
+                <button className={`w-8 h-8 rounded-full grid place-items-center border transition-colors shrink-0 ${voiceOn ? 'bg-rose-500 border-rose-500 text-white animate-pulse' : 'border-line bg-white text-[#23402c] hover:bg-panel'}`}
+                  title={voiceOn ? 'Stop voice mode' : 'Speak your prompt — uses your default mic, or your buds/headset when connected'} onClick={toggleMic}>
                   <Mic size={15} />
                 </button>
                 <span className="text-[11px] text-mute truncate">
-                  {recording
-                    ? (micMode === 'live' ? 'Listening… your words appear in the box as you speak — tap the mic to stop.' : 'Recording… speak now — tap the mic again when done.')
+                  {voiceOn
+                    ? 'Listening… speak — your words appear in the box. Tap the mic or press send when done.'
                     : refImages.length
                       ? `${refImages.length} image${refImages.length > 1 ? 's' : ''} attached — a vision model turns them + your prompt into the generation prompt.`
                       : 'Add or paste images as reference · Ctrl+Enter to generate.'}
