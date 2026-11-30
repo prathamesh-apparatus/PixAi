@@ -8,7 +8,7 @@ export default function MainLayout({ page, onNavigate, collapsed, onToggle, prov
       <Sidebar page={page} onNavigate={onNavigate} collapsed={collapsed} onToggle={onToggle} />
       <div className="flex-1 flex flex-col min-w-0">
         <Header page={page} providerName={providerName} modelName={modelName} version={version} />
-        <main className="flex-1 overflow-y-auto p-5 lg:p-6">
+        <main className="flex-1 overflow-y-auto p-3 lg:p-4">
           <div key={page} className="anim-page max-w-[1500px] mx-auto">{children}</div>
         </main>
       </div>

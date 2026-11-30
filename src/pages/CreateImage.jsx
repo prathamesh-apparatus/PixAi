@@ -35,12 +35,13 @@ const MODE_ICONS = {
 };
 
 /**
- * Create layout (DigiArts stage + Magnific-style composer): the generated
- * image is the hero stage, recent generations run down the right rail, and
- * the composer carries mode tabs, the prompt, a reference-image attach, size
- * and count. Model choice defaults to Auto — the engine tries the cheapest
- * working model first and switches on any failure. A Manual override brings
- * back provider/model selectors for testing one exact model (no switching).
+ * Create layout (CapCut-style workspace, Ray's reference): tools panel on
+ * the left, the stage + gen box in the centre, an Adjust panel on the
+ * right (style / size / count / model choice / Generate), and recent
+ * generations as a timeline strip along the bottom. Model choice defaults
+ * to Auto — the engine tries the best-scoring free model first and
+ * switches on any failure. A Manual override brings back provider/model
+ * selectors for testing one exact model (no switching).
  */
 export default function CreateImage({ config, settings, onConfigRefresh, prefill, onPrefillUsed }) {
   const toast = useToast();
@@ -315,27 +316,29 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   function clearStage() { setStageRecord(null); setResult(null); }
 
   const stage = stageRecord || result;
+  // CapCut-style workspace (Ray's reference, in the green/white theme):
+  // tools panel on the left, stage + gen box in the centre, an Adjust
+  // panel on the right, and recent generations as a timeline strip along
+  // the bottom. Compact spacing throughout — no bulky gaps.
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] gap-5 items-start">
-      <div className="flex flex-col gap-4 min-w-0">
-        <ImagePreview record={stage} busy={busy} statusText={status} onRegenerate={regenerateRecord} onClear={clearStage} />
-
-        <div className="card p-4 space-y-3">
-          {/* Mode tabs — Magnific-style, horizontally scrollable. */}
-          <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-1 lg:grid-cols-[168px_minmax(0,1fr)_262px] gap-3 items-start">
+        {/* LEFT — tools */}
+        <div className="card p-2.5 space-y-2.5">
+          <p className="label !mb-0 px-1">Tools</p>
+          <div className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0">
             {MODES.map((m) => {
               const Icon = MODE_ICONS[m.id] || Wand2;
               const active = mode === m.id;
               return (
                 <button key={m.id} onClick={() => setMode(m.id)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${active ? 'text-white shadow' : 'bg-white text-slate-600 hover:text-[#14532d] ring-1 ring-line shadow-sm'}`}
-                  style={active ? { background: 'linear-gradient(135deg, #2fbf5a, #16a34a)', boxShadow: '0 6px 16px rgba(34,197,94,0.35)' } : undefined}>
-                  <Icon size={13} /> {m.label}
+                  className={`flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 lg:w-full transition-all ${active ? 'text-white' : 'text-slate-600 hover:bg-panel hover:text-[#14532d]'}`}
+                  style={active ? { background: 'linear-gradient(135deg, #2fbf5a, #16a34a)', boxShadow: '0 6px 16px rgba(34,197,94,0.30)' } : undefined}>
+                  <Icon size={14} /> {m.label}
                 </button>
               );
             })}
           </div>
-
           {modeDef.options && (
             <div className="flex flex-wrap gap-1.5 anim-fade">
               {modeDef.options.map((o) => (
@@ -350,160 +353,159 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
             <input className="input anim-fade" placeholder="Describe the background — e.g. sunset beach with palm trees…"
               value={backgroundText} onChange={(e) => setBackgroundText(e.target.value)} maxLength={500} />
           )}
-          {modeDef.hint && <p className="text-[11px] text-mute anim-fade">{modeDef.hint}</p>}
+          {modeDef.hint && <p className="text-[11px] text-mute leading-relaxed px-0.5 anim-fade">{modeDef.hint}</p>}
+        </div>
 
-          {/* Gen box (Perplexity/Gemini style): one bordered box holding the
-              reference chip AND the prompt together. Paste an image with
-              Ctrl+V or drop one anywhere on the box to attach it. */}
-          <div className="flex items-start gap-2">
-            <div className="flex-1 min-w-0 rounded-[18px] border border-line bg-white shadow-sm px-3 py-2"
-              onPaste={handlePaste} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}>
-              {refImage && (
-                <div className="flex items-center gap-2.5 rounded-xl bg-panel border border-line px-2.5 py-1.5 mb-1.5 anim-fade">
-                  <img src={refImage.dataUrl} alt="Reference" className="w-9 h-9 rounded-lg object-cover ring-1 ring-line" />
-                  <div className="min-w-0 flex-1">
-                    <span className="text-xs font-semibold block truncate">Reference image</span>
-                    <span className="text-[11px] text-mute block truncate">{refImage.name} — a vision model turns it + your prompt into the generation prompt.</span>
+        {/* CENTRE — stage + gen box */}
+        <div className="flex flex-col gap-3 min-w-0">
+          <ImagePreview record={stage} busy={busy} statusText={status} onRegenerate={regenerateRecord} onClear={clearStage} />
+          <div className="card p-3 space-y-2.5">
+            {/* Gen box: the reference chip and the prompt live in ONE box.
+                Ctrl+V pastes an image straight in; drag-and-drop works too. */}
+            <div className="flex items-start gap-2">
+              <div className="flex-1 min-w-0 rounded-[16px] border border-line bg-white shadow-sm px-3 py-2"
+                onPaste={handlePaste} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}>
+                {refImage && (
+                  <div className="flex items-center gap-2.5 rounded-xl bg-panel border border-line px-2.5 py-1.5 mb-1.5 anim-fade">
+                    <img src={refImage.dataUrl} alt="Reference" className="w-9 h-9 rounded-lg object-cover ring-1 ring-line" />
+                    <div className="min-w-0 flex-1">
+                      <span className="text-xs font-semibold block truncate">Reference image</span>
+                      <span className="text-[11px] text-mute block truncate">{refImage.name} — a vision model turns it + your prompt into the generation prompt.</span>
+                    </div>
+                    <button className="btn-ghost !p-1.5" title="Remove reference image" onClick={() => setRefImage(null)}><X size={14} /></button>
                   </div>
-                  <button className="btn-ghost !p-1.5" title="Remove reference image" onClick={() => setRefImage(null)}><X size={14} /></button>
-                </div>
-              )}
-              <PromptEditor value={prompt} onChange={setPrompt} history={recent} compact bare />
-            </div>
-            <button className="btn-ghost !px-3 !py-2.5 shrink-0" title="Attach a reference image (or paste / drop it into the box)" onClick={() => fileRef.current && fileRef.current.click()}>
-              <Paperclip size={15} />
-            </button>
-            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pickRefImage} />
-          </div>
-
-          {/* Style presets — one tap, CapCut-style. */}
-          <div className="flex items-center gap-1.5 overflow-x-auto -mx-1 px-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-mute shrink-0">Style</span>
-            {STYLE_PRESETS.map((s) => (
-              <button key={s.id} onClick={() => setStylePreset(s.id)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition-all ${stylePreset === s.id ? 'bg-green-500/15 text-green-700 ring-1 ring-green-500/50' : 'bg-white text-slate-500 hover:text-[#14532d] ring-1 ring-line'}`}>
-                {s.label}
+                )}
+                <PromptEditor value={prompt} onChange={setPrompt} history={recent} compact bare />
+              </div>
+              <button className="btn-ghost !px-3 !py-2.5 shrink-0" title="Attach a reference image (or paste / drop it into the box)" onClick={() => fileRef.current && fileRef.current.click()}>
+                <Paperclip size={15} />
               </button>
-            ))}
-          </div>
-
-          {selectionMode === 'manual' && (
-            <div className="anim-fade space-y-1.5">
-              <div className="flex flex-wrap gap-2.5">
-                <div className="w-[210px]">
-                  <label className="label">Provider</label>
-                  <select className="input" value={providerId} onChange={(e) => { setProviderId(e.target.value); setModelId(''); }}>
-                    <option value="">Select a provider…</option>
-                    {activeProviders.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name}{p.adapterSupported === false ? ' (unsupported adapter)' : ''}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex-1 min-w-[210px]">
-                  <label className="label">Model</label>
-                  <select className="input" value={modelId} onChange={(e) => setModelId(e.target.value)} disabled={!manualProvider}>
-                    <option value="">{manualProvider ? 'Select a model…' : 'Select a provider first'}</option>
-                    {manualModels.map((m) => {
-                      const pc = priceClass(manualProvider, m);
-                      const blocked = freeOnly && pc !== 'free';
-                      return <option key={m.id} value={m.id} disabled={blocked}>{m.name}{blocked ? (pc === 'paid' ? ' — paid (Free-Only)' : ' — unpriced (Free-Only)') : ''}</option>;
-                    })}
-                  </select>
-                </div>
+              <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pickRefImage} />
+            </div>
+            {status && <p className={`text-xs ${busy ? 'text-mute' : 'text-rose-600'}`}>{status}</p>}
+            {providers.length === 0 && (
+              <div className="border border-amber-500/40 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-700" style={{ borderRadius: 14 }}>
+                No providers imported yet. Upload your workbook in <b>Settings → Providers &amp; models</b>, or run
+                <span className="block font-mono text-xs mt-1">npm run import -- .\FabrixAPI1.xlsx</span>
+                then restart the app to start generating.
               </div>
-              <p className="text-[11px] text-mute">Manual test — Generate uses exactly this model, no auto-switch, so you see its real result or real error.{manualModel && manualModel.vendorModelId ? ` Vendor ID: ${manualModel.vendorModelId}` : ''}{manualHidden > 0 ? ` ${manualHidden} unavailable / outdated model(s) are hidden — reset or delete them in Settings.` : ''}</p>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-end gap-2.5">
-            <div className="w-[196px]">
-              <label className="label">Size</label>
-              <select className="input" value={aspect} onChange={(e) => setAspect(e.target.value)}>
-                {ASPECTS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="label">Images</label>
-              <div className="flex rounded-xl overflow-hidden ring-1 ring-line">
-                {[1, 2, 4].map((n) => (
-                  <button key={n} onClick={() => setCount(n)}
-                    className={`px-3 py-2.5 text-xs font-bold transition-all ${count === n ? 'text-white' : 'bg-panel2 text-mute hover:text-[#14532d]'}`}
-                    style={count === n ? { background: 'linear-gradient(135deg, #2fbf5a, #16a34a)' } : undefined}>
-                    ×{n}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="label">Model choice</label>
-              <div className="flex rounded-xl overflow-hidden ring-1 ring-line">
-                {[['auto', 'Auto'], ['manual', 'Manual']].map(([v, label]) => (
-                  <button key={v} onClick={() => setSelectionMode(v)}
-                    className={`px-3 py-2.5 text-xs font-bold transition-all ${selectionMode === v ? 'text-white' : 'bg-panel2 text-mute hover:text-[#14532d]'}`}
-                    style={selectionMode === v ? { background: 'linear-gradient(135deg, #2fbf5a, #16a34a)' } : undefined}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="min-w-0">
-              <label className="label">{selectionMode === 'manual' ? 'Testing' : 'Auto engine'}</label>
-              <p className="text-xs text-mute py-2.5 truncate" title={lastUsed || ''}>
-                {selectionMode === 'manual'
-                  ? (manualModel ? manualModel.name : 'Pick a provider + model above')
-                  : (lastUsed ? `Last: ${lastUsed}` : (freeOnly ? 'Free-Only ON — best free model for this prompt first; paid models are never called.' : 'Best-scoring model for this prompt first — switches automatically if one fails.'))}
-              </p>
-            </div>
-            <button className="btn-primary !px-6 !py-3 ml-auto" onClick={generate} disabled={busy}>
-              <Wand2 size={16} /> {busy ? 'Generating…' : 'Generate Image'}
-            </button>
-            {busy && (
-              <button className="btn-ghost !py-3" onClick={cancel}>
-                <Square size={14} /> Cancel
-              </button>
             )}
           </div>
-          {busy && <div className="skeleton h-1.5 rounded-full" />}
-          {status && <p className={`text-xs ${busy ? 'text-mute generating-pulse' : 'text-rose-600'}`}>{status}</p>}
-          {providers.length === 0 && (
-            <div className="border border-amber-500/40 bg-amber-50 px-4 py-3 text-sm text-amber-700" style={{ borderRadius: 16 }}>
-              No providers imported yet. Upload your workbook in <b>Settings → Providers &amp; models</b>, or run
-              <span className="block font-mono text-xs mt-1.5 text-amber-100">npm run import -- .\FabrixAPI1.xlsx</span>
-              then restart the app to start generating.
-            </div>
-          )}
         </div>
-      </div>
 
-      <aside className="hidden xl:block card p-4">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="font-semibold text-sm">Recent generations</h3>
-          <span className="badge-mute">local</span>
-        </div>
-        {recent.length === 0 && <p className="text-xs text-mute leading-relaxed">Nothing generated yet. Your latest images will show up here as a film reel, saved on this computer.</p>}
-        {recent.length > 0 && (
-          <div className="relative">
-            <div className="absolute left-0 top-0 bottom-0 w-[13px]" style={{ backgroundColor: '#dcefe0', backgroundImage: 'radial-gradient(circle at 50% 50%, #a9cdb0 2.3px, transparent 3.1px)', backgroundSize: '13px 19px', backgroundRepeat: 'repeat-y', borderRadius: '8px 0 0 8px' }} />
-            <div className="absolute right-0 top-0 bottom-0 w-[13px]" style={{ backgroundColor: '#dcefe0', backgroundImage: 'radial-gradient(circle at 50% 50%, #a9cdb0 2.3px, transparent 3.1px)', backgroundSize: '13px 19px', backgroundRepeat: 'repeat-y', borderRadius: '0 8px 8px 0' }} />
-            <div className="mx-[13px] px-2 py-2 space-y-3 max-h-[548px] overflow-y-auto scroll-smooth"
-              style={{ background: '#f0f7ef', maskImage: 'linear-gradient(180deg, transparent, black 5%, black 95%, transparent)', WebkitMaskImage: 'linear-gradient(180deg, transparent, black 5%, black 95%, transparent)' }}>
-              {recent.slice(0, 8).map((r, i) => (
-                <button key={r.id} onClick={() => setStageRecord(r)} className="block w-full text-left group anim-fade">
-                  <div className="relative overflow-hidden ring-1 ring-line" style={{ borderRadius: 10 }}>
-                    <img src={api.imageUrl(r.image_path)} alt={r.prompt} className="w-full h-[104px] object-cover img-hover" loading="lazy" />
-                    <span className="absolute top-1.5 left-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-black/65 text-white">#{i + 1}</span>
-                    {r.favorite ? <span className="absolute top-1.5 right-1.5 text-rose-400 text-xs drop-shadow">♥</span> : null}
-                  </div>
-                  <div className="px-1 pt-1.5">
-                    <span className="text-[11px] font-semibold truncate block">{r.model_name}</span>
-                    <span className="text-[10px] text-mute truncate block">{r.prompt}</span>
-                  </div>
+        {/* RIGHT — adjust */}
+        <div className="card p-3 space-y-3">
+          <p className="label !mb-0">Adjust</p>
+          <div>
+            <label className="label">Style</label>
+            <div className="flex flex-wrap gap-1.5">
+              {STYLE_PRESETS.map((s) => (
+                <button key={s.id} onClick={() => setStylePreset(s.id)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition-all ${stylePreset === s.id ? 'bg-green-500/15 text-green-700 ring-1 ring-green-500/50' : 'bg-white text-slate-500 hover:text-[#14532d] ring-1 ring-line'}`}>
+                  {s.label}
                 </button>
               ))}
             </div>
           </div>
+          <div>
+            <label className="label">Size</label>
+            <select className="input" value={aspect} onChange={(e) => setAspect(e.target.value)}>
+              {ASPECTS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label">Images</label>
+            <div className="flex rounded-xl overflow-hidden ring-1 ring-line">
+              {[1, 2, 4].map((n) => (
+                <button key={n} onClick={() => setCount(n)}
+                  className={`flex-1 px-3 py-2 text-xs font-bold transition-all ${count === n ? 'text-white' : 'bg-panel2 text-mute hover:text-[#14532d]'}`}
+                  style={count === n ? { background: 'linear-gradient(135deg, #2fbf5a, #16a34a)' } : undefined}>
+                  ×{n}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="label">Model choice</label>
+            <div className="flex rounded-xl overflow-hidden ring-1 ring-line">
+              {[['auto', 'Auto'], ['manual', 'Manual']].map(([v, label]) => (
+                <button key={v} onClick={() => setSelectionMode(v)}
+                  className={`flex-1 px-3 py-2 text-xs font-bold transition-all ${selectionMode === v ? 'text-white' : 'bg-panel2 text-mute hover:text-[#14532d]'}`}
+                  style={selectionMode === v ? { background: 'linear-gradient(135deg, #2fbf5a, #16a34a)' } : undefined}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {selectionMode === 'manual' && (
+            <div className="anim-fade space-y-2">
+              <div>
+                <label className="label">Provider</label>
+                <select className="input" value={providerId} onChange={(e) => { setProviderId(e.target.value); setModelId(''); }}>
+                  <option value="">Select a provider…</option>
+                  {activeProviders.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}{p.adapterSupported === false ? ' (unsupported adapter)' : ''}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label">Model</label>
+                <select className="input" value={modelId} onChange={(e) => setModelId(e.target.value)} disabled={!manualProvider}>
+                  <option value="">{manualProvider ? 'Select a model…' : 'Select a provider first'}</option>
+                  {manualModels.map((m) => {
+                    const pc = priceClass(manualProvider, m);
+                    const blocked = freeOnly && pc !== 'free';
+                    return <option key={m.id} value={m.id} disabled={blocked}>{m.name}{blocked ? (pc === 'paid' ? ' — paid (Free-Only)' : ' — unpriced (Free-Only)') : ''}</option>;
+                  })}
+                </select>
+              </div>
+              <p className="text-[11px] text-mute leading-relaxed">Manual test — exactly this model, no auto-switch.{manualModel && manualModel.vendorModelId ? ` Vendor ID: ${manualModel.vendorModelId}` : ''}{manualHidden > 0 ? ` ${manualHidden} unavailable / outdated model(s) are hidden — reset or delete them in Settings.` : ''}</p>
+            </div>
+          )}
+          <div>
+            <label className="label">{selectionMode === 'manual' ? 'Testing' : 'Auto engine'}</label>
+            <p className="text-xs text-mute leading-relaxed" title={lastUsed || ''}>
+              {selectionMode === 'manual'
+                ? (manualModel ? manualModel.name : 'Pick a provider + model above.')
+                : (lastUsed ? `Last: ${lastUsed}` : (freeOnly ? 'Free-Only ON — best free model for this prompt first; paid models are never called.' : 'Best-scoring model for this prompt first — switches automatically if one fails.'))}
+            </p>
+          </div>
+          <button className="btn-primary w-full !py-3" onClick={generate} disabled={busy}>
+            <Wand2 size={16} /> {busy ? 'Generating…' : 'Generate Image'}
+          </button>
+          {busy && (
+            <button className="btn-ghost w-full !py-2.5" onClick={cancel}>
+              <Square size={14} /> Cancel
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* BOTTOM — recent generations, timeline-style strip */}
+      <div className="card px-3 py-2.5">
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="font-semibold text-sm">Recent generations</h3>
+          <span className="badge-mute">local</span>
+        </div>
+        {recent.length === 0 && <p className="text-xs text-mute leading-relaxed">Nothing generated yet. Your latest images will line up here, saved on this computer — click any of them to bring it back on stage.</p>}
+        {recent.length > 0 && (
+          <div className="flex gap-2.5 overflow-x-auto pb-1">
+            {recent.slice(0, 12).map((r, i) => (
+              <button key={r.id} onClick={() => setStageRecord(r)} className="block shrink-0 w-[148px] text-left group anim-fade" title="Show on stage">
+                <div className="relative overflow-hidden ring-1 ring-line" style={{ borderRadius: 10 }}>
+                  <img src={api.imageUrl(r.image_path)} alt={r.prompt} className="w-full h-[82px] object-cover img-hover" loading="lazy" />
+                  <span className="absolute top-1.5 left-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-black/65 text-white">#{i + 1}</span>
+                  {r.favorite ? <span className="absolute top-1.5 right-1.5 text-rose-400 text-xs drop-shadow">♥</span> : null}
+                </div>
+                <div className="px-0.5 pt-1">
+                  <span className="text-[11px] font-semibold truncate block">{r.model_name}</span>
+                  <span className="text-[10px] text-mute truncate block">{r.prompt}</span>
+                </div>
+              </button>
+            ))}
+          </div>
         )}
-      </aside>
+      </div>
     </div>
   );
 }
