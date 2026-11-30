@@ -36,11 +36,22 @@ export function compilePrompt({ prompt, category = 'general', candidate = {} }) 
       out += `, with the exact readable text ${quoted.map((q) => `"${q}"`).join(' and ')}, clean typography, sharp legible lettering`;
     }
   }
+  // Category-specific negatives (Ray, v39): the media team's failure
+  // modes are anatomy on people and spelling on posters — push the
+  // negative-capable models away from exactly those.
+  const CATEGORY_NEGATIVES = {
+    portrait: 'deformed hands, extra fingers, fused fingers, missing fingers, asymmetric eyes, crossed eyes, plastic skin, doll-like face',
+    photoreal: 'deformed hands, extra fingers, plastic skin',
+    'poster-text': 'garbled text, misspelled text, extra letters, wrong spelling, gibberish text',
+    product: 'deformed product, distorted packaging, wrong logo',
+    cinematic: 'flat lighting, amateur snapshot, dull colours',
+  };
+  const extra = CATEGORY_NEGATIVES[category] ? `, ${CATEGORY_NEGATIVES[category]}` : '';
   if (dialect === 'sdxl') {
-    return { prompt: out, negativePrompt: 'blurry, low quality, deformed, distorted, watermark, garbled text, oversaturated' };
+    return { prompt: out, negativePrompt: `blurry, low quality, deformed, distorted, watermark, garbled text, oversaturated${extra}` };
   }
   if (dialect === 'pollinations') {
-    return { prompt: out, negativePrompt: 'blurry, low quality, watermark, deformed' };
+    return { prompt: out, negativePrompt: `blurry, low quality, watermark, deformed${extra}` };
   }
   return { prompt: out, negativePrompt: '' };
 }

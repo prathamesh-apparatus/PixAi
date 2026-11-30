@@ -299,7 +299,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
       // Silent fallback to the user's exact words if no chat model answers.
       if (!refImages.length && (!settings || settings.enhancePrompt !== false)) {
         setStatus('Understanding your prompt…');
-        const en = await api.enhancePrompt(basePrompt).catch(() => null);
+        const en = await api.enhancePrompt(basePrompt, classifyCategory(basePrompt, mode)).catch(() => null);
         if (en && en.ok && en.prompt) {
           basePrompt = en.prompt;
           toast(`Understood as: ${en.prompt.length > 110 ? `${en.prompt.slice(0, 110)}…` : en.prompt}`, 'info');

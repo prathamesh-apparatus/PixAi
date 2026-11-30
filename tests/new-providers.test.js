@@ -245,6 +245,20 @@ describe('vision service', () => {
     expect(out.prompt).toContain('arms stretched wide open');
     expect(out.visionModelName).toBe('Gemini Flash');
   });
+  it('enhancePrompt adds media-team craft for the prompt category (v39)', async () => {
+    const bodies = [];
+    const fetchImpl = fakeFetch(async (url, opts) => {
+      bodies.push(JSON.parse(opts.body));
+      return res({ ctype: 'application/json', jsonBody: { choices: [{ message: { content: 'rewritten prompt' } }] } });
+    });
+    await enhancePrompt({ config: cfg, getKey: () => 'k', userPrompt: 'a man advertising mango juice', category: 'poster-text', fetchImpl });
+    expect(bodies[0].messages[0].content).toContain('EYE-CATCHY');
+    await enhancePrompt({ config: cfg, getKey: () => 'k', userPrompt: 'a woman smiling', category: 'portrait', fetchImpl });
+    expect(bodies[1].messages[0].content).toContain('LIVING SUBJECT CRAFT');
+    expect(bodies[1].messages[0].content).toContain('SIMPLE hands');
+    await enhancePrompt({ config: cfg, getKey: () => 'k', userPrompt: 'a house on a hill', category: 'general', fetchImpl });
+    expect(bodies[2].messages[0].content).not.toContain('CRAFT');
+  });
   it('transcribeAudio sends an input_audio part and returns the transcript', async () => {
     let seenBody = null;
     const fetchImpl = fakeFetch(async (url, opts) => {

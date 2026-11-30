@@ -175,12 +175,14 @@ function registerConfigIpc(ctx) {
   ipcMain.handle('vision:enhance', async (_e, payload) => {
     obj(payload);
     const userPrompt = str(payload.prompt, { max: 4000, name: 'prompt' });
+    const category = payload.category ? str(payload.category, { max: 40, name: 'category' }) : '';
     const { enhancePrompt } = require('../services/vision-service');
     try {
       const out = await enhancePrompt({
         config: configManager.load(),
         getKey: (pid) => credentialManager.getKey(pid),
         userPrompt,
+        category,
       });
       return { ok: true, ...out };
     } catch (e) {

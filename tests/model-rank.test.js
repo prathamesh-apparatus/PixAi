@@ -193,4 +193,33 @@ describe('prompt compiler', () => {
     const out = compilePrompt({ prompt: 'a dog in a park', category: 'general', candidate: { vendorModelId: 'black-forest-labs/flux-schnell', adapter: 'puter' } });
     expect(out.prompt).toBe('a dog in a park');
   });
+  it('category negatives target the media-team failure modes (v39)', () => {
+    const sdxl = { vendorModelId: 'image/generation/ovhcloud/stable-diffusion-xl-base-v10', adapter: 'edenai' };
+    const portrait = compilePrompt({ prompt: 'a smiling woman', category: 'portrait', candidate: sdxl });
+    expect(portrait.negativePrompt).toContain('extra fingers');
+    expect(portrait.negativePrompt).toContain('asymmetric eyes');
+    const poster = compilePrompt({ prompt: 'sale poster', category: 'poster-text', candidate: sdxl });
+    expect(poster.negativePrompt).toContain('misspelled text');
+  });
+});
+
+describe('media-team routing (v39)', () => {
+  it('classifies cinematic prompts and people prompts', () => {
+    expect(classifyCategory('a cinematic shot of a rainy city street')).toBe('cinematic');
+    expect(classifyCategory('a man smiling at the camera')).toBe('portrait');
+    expect(classifyCategory('a man holding a juice bottle')).toBe('product'); // ad work: product craft carries the people line too
+    expect(classifyCategory('movie poster for a thriller')).toBe('poster-text');
+  });
+  it('Phoenix/Lucid rank high for posters and cinematic work', () => {
+    const cf = { id: 'cloudflare-workers-ai-main', adapter: 'cloudflare' };
+    const phoenix = { vendorModelId: '@cf/leonardo/phoenix-1.0' };
+    expect(qualityPrior(cf, phoenix, 'poster-text')).toBeGreaterThanOrEqual(0.8);
+    expect(qualityPrior(cf, phoenix, 'cinematic')).toBeGreaterThanOrEqual(0.9);
+  });
+  it('Z-Image ranks first-class for people and photos', () => {
+    const pol = { id: 'pollinations', adapter: 'pollinations' };
+    const zi = { vendorModelId: 'zimage' };
+    expect(qualityPrior(pol, zi, 'portrait')).toBeGreaterThanOrEqual(0.9);
+    expect(qualityPrior(pol, zi, 'photoreal')).toBeGreaterThanOrEqual(0.9);
+  });
 });

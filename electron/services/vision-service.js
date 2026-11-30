@@ -110,7 +110,20 @@ const ENHANCE_INSTRUCTION = [
   '7. Reply with ONLY the rewritten prompt — no explanations, no preamble.',
 ].join('\n');
 
-async function enhancePrompt({ config, getKey, userPrompt, fetchImpl = fetch }) {
+// Category craft (Ray, v39): the media team's work is posters, product
+// ads, cinematic frames and people. One extra instruction block per
+// category pushes the rewrite toward eye-catchy, professional output
+// instead of a plain description.
+const CATEGORY_CRAFT = {
+  'poster-text': '8. POSTER / AD CRAFT (media-team work): make it EYE-CATCHY — one hero subject large in the frame, dramatic advertising lighting, vivid but classy colours, clean uncluttered background with breathing space around the subject, premium commercial look, professional advertising composition. If a person appears, they look natural and attractive: relaxed pose, realistic skin, simple natural hands.',
+  product: '8. PRODUCT AD CRAFT: hero product shot — the product large and glossy, centre-frame, studio advertising lighting with soft reflections, clean premium background, vivid classy colours, professional commercial composition. If a person appears with the product, they look natural and attractive: relaxed pose, realistic skin, simple natural hands.',
+  portrait: '8. LIVING SUBJECT CRAFT: people must look natural and attractive — relaxed natural pose, realistic skin with natural texture, symmetrical well-formed face, natural eyes, and SIMPLE hands (resting, or holding one simple object — never complicated finger poses). Flattering soft light; lifelike, never stiff or doll-like.',
+  cinematic: '8. CINEMATIC CRAFT: write it as a film still — name the shot size (wide shot / close-up), dramatic lighting (golden hour, neon glow, moody shadows), rich cinematic colour grade, shallow depth of field, and atmosphere (mist, dust, rain) when it fits the scene.',
+  photoreal: '8. REALISM CRAFT: rich true-to-life detail — natural light, realistic textures (skin, fabric, surfaces), sharp focus on the subject, professional photography quality.',
+  cartoon: '8. CARTOON CRAFT: keep the animation style consistent and expressive — bold outlines, bright flat colours, lively expressions, and a fully drawn background in the same style.',
+};
+
+async function enhancePrompt({ config, getKey, userPrompt, category = '', fetchImpl = fetch }) {
   const target = pickVisionTarget(config);
   if (!target) {
     throw new AdapterError('No chat model is available to rewrite the prompt.', { code: 'VISION_UNAVAILABLE' });
@@ -127,7 +140,7 @@ async function enhancePrompt({ config, getKey, userPrompt, fetchImpl = fetch }) 
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: model.vendorModelId,
-      messages: [{ role: 'user', content: `${ENHANCE_INSTRUCTION}\n\nUser prompt: ${String(userPrompt || '').trim()}` }],
+      messages: [{ role: 'user', content: `${ENHANCE_INSTRUCTION}${CATEGORY_CRAFT[category] ? `\n${CATEGORY_CRAFT[category]}` : ''}\n\nUser prompt: ${String(userPrompt || '').trim()}` }],
       temperature: 0.3,
       max_tokens: 400,
     }),
