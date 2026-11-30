@@ -344,7 +344,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
       const styleSuffix = (STYLE_PRESETS.find((s) => s.id === stylePreset) || {}).suffix || '';
       const finalPrompt = styleSuffix ? `${modePrompt.replace(/[.\s]+$/, '')}, ${styleSuffix}` : modePrompt;
       const category = classifyCategory(basePrompt, mode);
-      const genSettings = {};
+      const genSettings = { userPrompt: prompt };
       if (aspect !== 'Auto') { genSettings.aspectRatio = aspect; genSettings.size = sizeForAspect(aspect); }
       if (selectionMode === 'manual') { await runManual(finalPrompt, genSettings, category); return; }
       const made = [];
@@ -378,9 +378,14 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
    *  and the auto order as fallback. */
   async function regenerateRecord(r) {
     if (busy || !r) return;
-    setPrompt(r.prompt);
     let s = {};
     try { s = typeof r.settings === 'string' ? JSON.parse(r.settings || '{}') : (r.settings || {}); } catch { s = {}; }
+    // Ray: Regenerate must give the prompt back for editing — load the
+    // user's ORIGINAL words (saved in the record's settings at generation
+    // time), not the machine-enhanced paragraph. Older records without
+    // one fall back to the stored prompt.
+    setPrompt(s.userPrompt || r.prompt);
+    toast('Regenerating — its prompt is back in the box below, edit it and press send for a changed version.', 'info');
     setBusy(true); cancelRef.current = false; setStatus('');
     try {
       const out = await runAuto(r.prompt, s, { providerId: r.provider_id, modelId: r.model_id }, { category: classifyCategory(r.prompt, 'generate') });
@@ -421,7 +426,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
             const Icon = MODE_ICONS[m.id] || Wand2;
             const active = mode === m.id;
             return (
-              <button key={m.id} onClick={() => setMode(m.id)}
+              <button key={m.id} onClick={() => { setMode(m.id); if (m.hint) toast(m.hint, 'info'); }}
                 className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-all ${active ? 'text-green-700 bg-green-500/10' : 'text-mute hover:text-[#14532d] hover:bg-panel'}`}>
                 <Icon size={14} className={active ? 'text-green-600' : ''} />
                 {m.label}
@@ -451,12 +456,12 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
         <div className="card p-2.5 hidden xl:flex xl:flex-col h-full min-h-0">
           <div className="flex items-center justify-between mb-2">
             <h3 className="font-semibold text-[13px]">Library</h3>
-            <span className="badge-mute">local</span>
+            <span className="badge-mute">{recent.length} images</span>
           </div>
           {recent.length === 0 && <p className="text-xs text-mute leading-relaxed">Nothing generated yet. Your images will appear here as a media library.</p>}
           {recent.length > 0 && (
-            <div className="grid grid-cols-2 gap-2 flex-1 min-h-0 overflow-y-auto content-start">
-              {recent.slice(0, 8).map((r, i) => (
+            <div className="grid grid-cols-2 gap-2 flex-1 min-h-0 overflow-y-auto content-start pr-0.5">
+              {recent.map((r, i) => (
                 <button key={r.id} onClick={() => setStageRecord(r)} className="block text-left group anim-fade" title="Show on the Player">
                   <div className="relative overflow-hidden ring-1 ring-line" style={{ borderRadius: 9 }}>
                     <img src={api.imageUrl(r.image_path)} alt={r.prompt} className="w-full h-[86px] object-cover img-hover" loading="lazy" />

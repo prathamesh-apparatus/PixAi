@@ -5,7 +5,12 @@ const ToastCtx = createContext(() => {});
 export const useToast = () => useContext(ToastCtx);
 
 const ICONS = { success: CheckCircle2, warn: AlertTriangle, error: XCircle, info: Info };
-const COLORS = { success: 'text-emerald-600', warn: 'text-amber-600', error: 'text-rose-600', info: 'text-green-600' };
+const COLORS = { success: 'text-emerald-300', warn: 'text-amber-300', error: 'text-rose-300', info: 'text-green-300' };
+// Ray: white cards blended into the light UI and the messages were hard
+// to see — toasts are now DARK, high-contrast boxes, coloured by kind:
+// deep green (success/info), dark amber (warning), dark red (error),
+// always with white text.
+const BOX = { success: 'bg-[#14532d]', info: 'bg-[#14532d]', warn: 'bg-[#713f12]', error: 'bg-[#7f1d1d]' };
 
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
@@ -21,7 +26,7 @@ export function ToastProvider({ children }) {
         {toasts.map((t) => {
           const Icon = ICONS[t.kind] || Info;
           return (
-            <div key={t.id} className="anim-toast card px-4 py-3 flex gap-3 items-start shadow-soft">
+            <div key={t.id} className={`anim-toast px-4 py-3 flex gap-3 items-start shadow-2xl rounded-2xl border border-white/15 text-white ${BOX[t.kind] || BOX.info}`}>
               <Icon size={18} className={`${COLORS[t.kind]} shrink-0 mt-0.5`} />
               <div className="text-sm leading-snug">{t.message}</div>
             </div>
