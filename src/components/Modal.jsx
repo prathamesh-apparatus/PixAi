@@ -1,8 +1,12 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export default function Modal({ title, children, onClose, wide }) {
-  return (
+  // Portalled to body: page/stage animations use transforms, which would
+  // otherwise trap this fixed overlay inside a panel (same bug the
+  // full-screen image viewer had).
+  return createPortal((
     <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/60 anim-fade" onClick={onClose}>
       <div className={`card w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} max-h-[88vh] flex flex-col anim-page`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-line">
@@ -12,7 +16,7 @@ export default function Modal({ title, children, onClose, wide }) {
         <div className="overflow-y-auto px-5 py-4">{children}</div>
       </div>
     </div>
-  );
+  ), document.body);
 }
 
 export function Confirm({ title, message, confirmLabel = 'Confirm', danger, onConfirm, onCancel }) {

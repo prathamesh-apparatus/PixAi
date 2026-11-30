@@ -1,11 +1,15 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, RefreshCw, Download } from 'lucide-react';
 import { api } from '../services/api';
 import { useToast } from './Toasts';
 
-/** Proper full-screen preview: covers the whole app window, image shown
- *  contain-fit at maximum size, slim header (model + close) and the prompt
- *  as a caption at the bottom. Esc or the X closes it. */
+/** Full-screen preview POPUP (Ray): rendered through a portal on
+ *  document.body, so it always covers the whole app window — page
+ *  animations (transforms) and scroll containers can no longer trap it
+ *  inside a panel or push it down the page. The image is contain-fit in
+ *  the space between the header and the caption: no scrolling, ever.
+ *  Esc, the X, or a click outside the image closes it. */
 export default function ImageViewer({ record, onClose, onRegenerate }) {
   const toast = useToast();
   useEffect(() => {
@@ -14,12 +18,12 @@ export default function ImageViewer({ record, onClose, onRegenerate }) {
     return () => window.removeEventListener('keydown', h);
   }, [onClose]);
   if (!record) return null;
-  return (
+  return createPortal((
     <div className="fixed inset-0 z-[95] bg-black/[0.97] flex flex-col anim-fade" onClick={onClose}>
       <div className="flex items-center gap-3 px-5 h-14 shrink-0" onClick={(e) => e.stopPropagation()}>
         <div className="min-w-0">
-          <div className="text-sm font-semibold truncate">{record.model_name}</div>
-          <div className="text-[11px] text-mute truncate">{record.provider_name} · {new Date(record.created_at).toLocaleString()}</div>
+          <div className="text-sm font-semibold truncate text-white">{record.model_name}</div>
+          <div className="text-[11px] text-slate-400 truncate">{record.provider_name} · {new Date(record.created_at).toLocaleString()}</div>
         </div>
         <div className="ml-auto flex items-center gap-2">
           {onRegenerate && (
@@ -40,5 +44,5 @@ export default function ImageViewer({ record, onClose, onRegenerate }) {
       </div>
       <p className="px-6 py-4 text-center text-xs text-slate-400 leading-relaxed max-w-3xl mx-auto shrink-0" onClick={(e) => e.stopPropagation()}>{record.prompt}</p>
     </div>
-  );
+  ), document.body);
 }
