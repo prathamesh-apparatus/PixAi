@@ -29,7 +29,7 @@ export default function ImagePreview({ record, onRegenerate, onFavoriteChanged, 
   if (busy) {
     const pct = Math.floor(progress);
     return (
-      <div className={`${shell} h-full min-h-[360px] flex flex-col items-center justify-center text-center p-6`}>
+      <div className={`${shell} h-full min-h-[320px] flex flex-col items-center justify-center text-center p-6`}>
         <p className="font-semibold text-sm">Generating your image…</p>
         {statusText && <p className="mt-1.5 text-xs text-mute">{statusText}</p>}
         <div className="w-[320px] max-w-full mt-6">
@@ -47,7 +47,7 @@ export default function ImagePreview({ record, onRegenerate, onFavoriteChanged, 
 
   if (!record) {
     return (
-      <div className={`${shell} h-full min-h-[340px] flex flex-col items-center justify-center text-center p-6`}>
+      <div className={`${shell} h-full min-h-[300px] flex flex-col items-center justify-center text-center p-6`}>
         <div className="w-12 h-12 flex items-center justify-center text-cy" style={{ borderRadius: 16, background: '#e4f5e4', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.7)' }}>
           <ImageIcon size={22} />
         </div>
@@ -68,7 +68,7 @@ export default function ImagePreview({ record, onRegenerate, onFavoriteChanged, 
           </button>
         )}
       </div>
-      <div className="relative bg-[#eef4ee] h-[430px]">
+      <div className="relative bg-[#eef4ee] h-[400px]">
         <img src={url} alt={record.prompt} className="w-full h-full object-contain anim-fade" key={record.id} />
       </div>
       <div className="px-3.5 pt-2.5">

@@ -35,13 +35,13 @@ const MODE_ICONS = {
 };
 
 /**
- * Create layout (CapCut-style workspace, Ray's reference): tools panel on
- * the left, the stage + gen box in the centre, an Adjust panel on the
- * right (style / size / count / model choice / Generate), and recent
- * generations as a timeline strip along the bottom. Model choice defaults
- * to Auto — the engine tries the best-scoring free model first and
- * switches on any failure. A Manual override brings back provider/model
- * selectors for testing one exact model (no switching).
+ * Create layout (CapCut-style workspace, Ray's reference): a slim modes
+ * toolbar on top; Library (media grid) | Player + gen box | Details
+ * panels below. The Player always shows the latest generated image —
+ * seeded from history on open and refreshed after every generation.
+ * Model choice defaults to Auto — the engine tries the best-scoring free
+ * model first and switches on any failure. A Manual override brings back
+ * provider/model selectors for testing one exact model (no switching).
  */
 export default function CreateImage({ config, settings, onConfigRefresh, prefill, onPrefillUsed }) {
   const toast = useToast();
@@ -85,7 +85,23 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   const manualHidden = manualAllModels.length - manualModels.length;
   const manualModel = manualModels.find((m) => m.id === modelId) || null;
 
-  useEffect(() => { api.historyList({}).then(setRecent).catch(() => {}); }, [result]);
+  // The Player must show the generated image on this exact screen: seed it
+  // with the latest history record on open (never the empty placeholder
+  // when images exist) and refresh the list after every generation.
+  useEffect(() => {
+    api.historyList({}).then((list) => {
+      setRecent(list);
+      if (list && list.length) setStageRecord((cur) => cur || list[0]);
+    }).catch(() => {});
+  }, [result]);
+
+  /** Put the newest history record on the Player — the same record the
+   *  Library renders, so the stage always shows the real saved image. */
+  function showLatestOnStage() {
+    api.historyList({}).then((list) => {
+      if (list && list.length) { setRecent(list); setStageRecord(list[0]); }
+    }).catch(() => {});
+  }
   useEffect(() => {
     if (prefill) {
       onPrefillUsed && onPrefillUsed();
@@ -233,6 +249,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
     if (made.length) {
       setResult(made[0]);
       setStageRecord(made[0]);
+      showLatestOnStage();
       setLastUsed(`${manualProvider.name} · ${manualModel.name}`);
       toast(`Generated with ${manualModel.name} (manual test).`, 'success');
       onConfigRefresh && onConfigRefresh();
@@ -274,6 +291,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
       if (made.length) {
         setResult(made[0]);
         setStageRecord(made[0]);
+        showLatestOnStage();
         if (firstOut) reportSuccess(firstOut, made.length);
         onConfigRefresh && onConfigRefresh();
       }
@@ -296,6 +314,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
       if (out && out.res) {
         setResult(out.res.images[0]);
         setStageRecord(out.res.images[0]);
+        showLatestOnStage();
         reportSuccess(out, out.res.images.length);
         onConfigRefresh && onConfigRefresh();
       } else if (out && out.failures) {
@@ -321,24 +340,24 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   // panels in the middle; the gen box under the Player; and a Timeline
   // track of recent generations along the bottom. No sidebar anywhere.
   return (
-    <div className="flex flex-col gap-2.5">
-      {/* Toolbar strip — the modes, CapCut Media/Audio/Text style. */}
-      <div className="card px-2 py-1.5">
+    <div className="flex flex-col gap-2">
+      {/* Toolbar strip — the modes, one slim row. */}
+      <div className="card px-1.5 py-1">
         <div className="flex gap-1 overflow-x-auto">
           {MODES.map((m) => {
             const Icon = MODE_ICONS[m.id] || Wand2;
             const active = mode === m.id;
             return (
               <button key={m.id} onClick={() => setMode(m.id)}
-                className={`flex flex-col items-center gap-0.5 px-3.5 py-1.5 rounded-xl min-w-[64px] shrink-0 transition-all ${active ? 'text-green-700 bg-green-500/10' : 'text-mute hover:text-[#14532d] hover:bg-panel'}`}>
-                <Icon size={16} className={active ? 'text-green-600' : ''} />
-                <span className="text-[10px] font-semibold leading-none">{m.label}</span>
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-all ${active ? 'text-green-700 bg-green-500/10' : 'text-mute hover:text-[#14532d] hover:bg-panel'}`}>
+                <Icon size={14} className={active ? 'text-green-600' : ''} />
+                {m.label}
               </button>
             );
           })}
         </div>
         {(modeDef.options || modeDef.usesBackgroundText || modeDef.hint) && (
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-line mt-1.5 pt-2 px-1 anim-fade">
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-line mt-1 pt-1.5 px-1 anim-fade">
             {modeDef.options && modeDef.options.map((o) => (
               <button key={o.id} onClick={() => setModeOption(o.id)}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-all ${modeOption === o.id ? 'bg-green-500/15 text-green-700 ring-1 ring-green-500/50' : 'bg-white text-mute hover:text-[#14532d] ring-1 ring-line'}`}>
@@ -354,16 +373,16 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
         )}
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-[288px_minmax(0,1fr)_288px] gap-2.5 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-[288px_minmax(0,1fr)_288px] gap-2 items-stretch">
         {/* LEFT — Library: recent generations as a media grid. */}
-        <div className="card p-3 hidden xl:block">
+        <div className="card p-2.5 hidden xl:flex xl:flex-col h-full">
           <div className="flex items-center justify-between mb-2">
             <h3 className="font-semibold text-[13px]">Library</h3>
             <span className="badge-mute">local</span>
           </div>
           {recent.length === 0 && <p className="text-xs text-mute leading-relaxed">Nothing generated yet. Your images will appear here as a media library.</p>}
           {recent.length > 0 && (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2 flex-1 content-start">
               {recent.slice(0, 8).map((r, i) => (
                 <button key={r.id} onClick={() => setStageRecord(r)} className="block text-left group anim-fade" title="Show on the Player">
                   <div className="relative overflow-hidden ring-1 ring-line" style={{ borderRadius: 9 }}>
@@ -379,8 +398,8 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
         </div>
 
         {/* CENTRE — Player + gen box. */}
-        <div className="flex flex-col gap-2.5 min-w-0">
-          <div className="card px-3 pt-2.5 pb-3">
+        <div className="flex flex-col gap-2 min-w-0 h-full">
+          <div className="card px-2.5 pt-2 pb-2.5">
             <div className="flex items-center justify-between mb-1.5">
               <h3 className="font-semibold text-[13px]">Player</h3>
               <span className="text-[11px] text-mute truncate ml-3">{busy ? 'Generating…' : (stage ? stage.model_name : 'No image yet')}</span>
@@ -405,7 +424,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
 
           {/* Gen box: reference chip + prompt in ONE box; Ctrl+V paste and
               drag-and-drop attach an image directly. */}
-          <div className="card p-3 space-y-2">
+          <div className="card p-2.5 space-y-2">
             <div className="flex items-start gap-2">
               <div className="flex-1 min-w-0 rounded-[16px] border border-line bg-white shadow-sm px-3 py-2"
                 onPaste={handlePaste} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}>
@@ -438,7 +457,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
         </div>
 
         {/* RIGHT — Details / Adjust. */}
-        <div className="card p-3 space-y-3">
+        <div className="card p-2.5 space-y-3 h-full">
           <h3 className="font-semibold text-[13px]">Details</h3>
           <div>
             <label className="label">Style</label>
@@ -515,29 +534,6 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
         </div>
       </div>
 
-      {/* BOTTOM — Timeline: recent generations as one track of frames. */}
-      <div className="card px-3 py-2.5">
-        <div className="flex items-center justify-between mb-1.5">
-          <h3 className="font-semibold text-[13px]">Timeline</h3>
-          <span className="text-[11px] text-mute">Recent generations — click a frame to put it on the Player</span>
-        </div>
-        <div className="h-[10px] rounded-sm mb-1.5" style={{ backgroundImage: 'repeating-linear-gradient(90deg, #cfe3cf 0 1px, transparent 1px 40px)' }} />
-        {recent.length === 0 && <p className="text-xs text-mute leading-relaxed py-1">No frames yet — your generations will line up here like a video track.</p>}
-        {recent.length > 0 && (
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
-            {recent.slice(0, 14).map((r, i) => (
-              <button key={r.id} onClick={() => setStageRecord(r)} className="block shrink-0 w-[118px] text-left group anim-fade" title="Show on the Player">
-                <div className="relative overflow-hidden ring-1 ring-line" style={{ borderRadius: 7 }}>
-                  <img src={api.imageUrl(r.image_path)} alt={r.prompt} className="w-full h-[58px] object-cover img-hover" loading="lazy" />
-                  <span className="absolute top-1 left-1 text-[9px] font-bold px-1 py-px rounded bg-black/65 text-white">#{i + 1}</span>
-                  {r.favorite ? <span className="absolute top-1 right-1 text-rose-400 text-[10px] drop-shadow">♥</span> : null}
-                </div>
-                <span className="text-[10px] text-mute truncate block mt-0.5">{r.model_name}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
     </div>
   );
 }

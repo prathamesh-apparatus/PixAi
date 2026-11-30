@@ -1,11 +1,6 @@
 import React from 'react';
 import { Sparkles, History, Heart, Settings } from 'lucide-react';
-import Logo from '../components/Logo';
-
-const TITLES = {
-  create: 'Create Image', history: 'Image History', favorites: 'Favorites',
-  providers: 'Providers & Models', settings: 'Settings',
-};
+import { LogoMark } from '../components/Logo';
 
 const NAV = [
   { key: 'create', label: 'Create', icon: Sparkles },
@@ -15,37 +10,34 @@ const NAV = [
 ];
 
 /**
- * CapCut-style app shell (Ray's reference): NO sidebar. A slim top bar
- * (logo left, workspace title centre, version right) and below it an
- * icon nav strip like CapCut's Media / Audio / Text toolbar. Pages render
- * as workspace panels underneath.
+ * CapCut-style shell with ONE slim header row (Ray: the header must take
+ * very little space): logo + name left, page nav inline, version right.
+ * No sidebar, no second nav strip, no centred title block.
  */
 export default function MainLayout({ page, onNavigate, version, children }) {
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      <header className="h-12 flex items-center gap-3 px-3.5 shrink-0">
-        <Logo />
-        <h1 className="absolute left-1/2 -translate-x-1/2 text-[13px] font-semibold text-[#33513a] hidden md:block">
-          {TITLES[page] || 'PixAi'} — Workspace
-        </h1>
-        <div className="ml-auto flex items-center gap-2.5">
-          <span className="badge-mute">v{version}</span>
+      <header className="h-11 flex items-center gap-2 px-3 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <LogoMark size={24} />
+          <span className="font-extrabold text-[15px] tracking-tight leading-none">Pix<span className="grad-text">Ai</span></span>
         </div>
+        <nav className="flex items-center gap-1 ml-3 overflow-x-auto">
+          {NAV.map((item) => {
+            const Icon = item.icon;
+            const active = page === item.key;
+            return (
+              <button key={item.key} onClick={() => onNavigate(item.key)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${active ? 'text-green-700 bg-green-500/10' : 'text-mute hover:text-[#14532d] hover:bg-white/60'}`}>
+                <Icon size={14} className={active ? 'text-green-600' : ''} />
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+        <span className="badge-mute ml-auto shrink-0">v{version}</span>
       </header>
-      <nav className="flex items-center gap-1 px-3 pb-1.5 shrink-0 overflow-x-auto">
-        {NAV.map((item) => {
-          const Icon = item.icon;
-          const active = page === item.key;
-          return (
-            <button key={item.key} onClick={() => onNavigate(item.key)}
-              className={`flex flex-col items-center gap-0.5 px-3.5 py-1.5 rounded-xl min-w-[64px] transition-all ${active ? 'text-green-700 bg-green-500/10' : 'text-mute hover:text-[#14532d] hover:bg-white/60'}`}>
-              <Icon size={17} className={active ? 'text-green-600' : ''} />
-              <span className="text-[10px] font-semibold leading-none">{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-      <main className="flex-1 overflow-y-auto px-2.5 pb-2.5">
+      <main className="flex-1 overflow-y-auto px-2 pb-2">
         <div key={page} className="anim-page max-w-[1560px] mx-auto">{children}</div>
       </main>
     </div>
