@@ -96,6 +96,17 @@ select.input { appearance: none; }
 }
 .btn-danger:hover:not(:disabled) svg { color: #e11d48 !important; transform: scale(1.18); }
 .btn-danger:active:not(:disabled) { transform: translateY(0) scale(0.96); }
+/* The CONFIRM-delete button inside popups (Ray): outlined red at rest,
+   SOLID red with white text on hover — unmistakable. */
+.btn-danger-solid { transition: all 0.18s ease; border-color: rgba(244, 63, 94, 0.5) !important; color: #e11d48 !important; }
+.btn-danger-solid:hover:not(:disabled) {
+  background: linear-gradient(135deg, #f43f5e, #e11d48) !important;
+  border-color: #e11d48 !important;
+  color: #ffffff !important;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px -8px rgba(225, 29, 72, 0.65);
+}
+.btn-danger-solid:active:not(:disabled) { transform: translateY(0) scale(0.97); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

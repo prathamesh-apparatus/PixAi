@@ -53,7 +53,7 @@ export default function ImageGallery({ records, onChanged, onRegenerate, onPrevi
           </label>
           <div className="flex justify-end gap-2 mt-5">
             <button className="btn-ghost" onClick={() => setConfirmDelete(null)}>Cancel</button>
-            <button className="btn-ghost !border-rose-500/60 !text-rose-200" onClick={async () => {
+            <button className="btn-ghost btn-danger-solid" onClick={async () => {
               await api.historyDelete(confirmDelete.id, deleteFileToo);
               setConfirmDelete(null);
               toast(deleteFileToo ? 'Image and its file deleted.' : 'Removed from history — image file kept on this computer.', 'success');
