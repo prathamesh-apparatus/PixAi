@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Wand2, Square, Pencil, ChevronsUp, Sparkles, Shuffle, Image as ImageIcon, Clapperboard, Camera, Sun, Shirt, Plus, X, Send, Mic } from 'lucide-react';
+import { Wand2, Square, Pencil, ChevronsUp, Sparkles, Shuffle, Image as ImageIcon, Clapperboard, Camera, Sun, Shirt, Plus, X, Send } from 'lucide-react';
 import PromptEditor from '../components/PromptEditor';
 import Modal from '../components/Modal';
 import ImagePreview from '../components/ImagePreview';
@@ -8,8 +8,6 @@ import { useToast } from '../components/Toasts';
 import { rankCandidates, candidatesWithPreferred, priceClass, classifyCategory, modelAvailability } from '../utils/modelRank';
 import { compilePrompt } from '../utils/promptCompiler';
 import { MODES, getMode, applyMode, ASPECTS, sizeForAspect } from '../utils/modes';
-import { startStreamingRecorder } from '../utils/wavRecorder';
-import { mergeTranscript } from '../utils/voice';
 
 const MAX_REF_IMAGES = 4; // reference images per generation (vision merges them)
 const AUTO_BUDGET_MS = 120000; // total wall-clock budget for one auto run
@@ -55,9 +53,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   const [modeOption, setModeOption] = useState('');
   const [backgroundText, setBackgroundText] = useState('');
   const [refImages, setRefImages] = useState([]); // [{ dataUrl, name }] — up to MAX_REF_IMAGES
-  const [voiceOn, setVoiceOn] = useState(false);
-  const [micLevel, setMicLevel] = useState(0);
-  const voiceRef = useRef(null); // { rec, committed, busy, fails, timer, levelTimer, noted }
+
   const [aspect, setAspect] = useState('Auto');
   const [stylePreset, setStylePreset] = useState('none');
   const [count, setCount] = useState(1);
@@ -149,81 +145,6 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
       : [...cur, { dataUrl: String(reader.result), name: f.name || 'pasted-image.png' }]));
     reader.onerror = () => toast('Could not read that image file.', 'error');
     reader.readAsDataURL(f);
-  }
-
-  // VOICE MODE (Ray): tap the mic and just talk — the app records
-  // continuously (default input: laptop mic, or buds/headset when they
-  // are the Windows default) and transcribes a fresh chunk every few
-  // seconds with the workbook's Gemini model, so his words keep landing
-  // in the prompt box while he speaks. NO toasts while voice mode runs:
-  // silence is skipped silently, and only a repeated provider failure
-  // stops it (with one message). Tap the mic again — or press send —
-  // to stop. (True word-by-word streaming needs a streaming speech
-  // service; the workbook's models answer per chunk, so chunks it is.)
-  async function flushVoiceChunk(v, final) {
-    if (!v || v.busy) return;
-    await v.rec.ensureRunning();
-    const overlap = final ? 0 : Math.round(0.8 * v.rec.sampleRate);
-    const from = Math.max(0, v.committed - overlap);
-    const seg = v.rec.segment(from);
-    if (!final && seg.seconds < 1.4) return;
-    if (seg.peak < 0.02) { v.committed = seg.endSample; return; } // silence — skip silently
-    v.busy = true;
-    try {
-      const out = await api.transcribeAudio(seg.base64, 'wav');
-      if (out && out.ok && out.transcript) {
-        v.fails = 0;
-        v.committed = seg.endSample;
-        setPrompt((cur) => mergeTranscript(cur, out.transcript));
-      } else if (out && out.code === 'EMPTY_TRANSCRIPT') {
-        v.committed = seg.endSample; // model heard no words — skip silently
-      } else if (!final) {
-        v.fails += 1;
-        // Surface the FIRST failure's real reason once (no spam) — if
-        // the provider is rejecting audio, he should see why, not just
-        // watch nothing happen.
-        if (!v.noted) { v.noted = true; toast(`Voice is listening, but transcription is failing: ${(out && out.error) || 'unknown error'}`, 'warn'); }
-        if (v.fails >= 3) {
-          const msg = (out && out.error) || 'Voice transcription failed.';
-          stopVoice(false);
-          toast(msg, 'error');
-        }
-      }
-    } catch {
-      if (!final) {
-        v.fails += 1;
-        if (!v.noted) { v.noted = true; toast('Voice is listening, but transcription is failing — check your connection.', 'warn'); }
-        if (v.fails >= 3) { stopVoice(false); toast('Voice transcription failed — check your connection and try the mic again.', 'error'); }
-      }
-    } finally { v.busy = false; }
-  }
-
-  async function stopVoice(flush) {
-    const v = voiceRef.current;
-    if (!v) return;
-    voiceRef.current = null;
-    setVoiceOn(false);
-    setMicLevel(0);
-    if (v.timer) clearInterval(v.timer);
-    if (v.levelTimer) clearInterval(v.levelTimer);
-    if (flush) { try { await flushVoiceChunk(v, true); } catch { /* keep the words already in the box */ } }
-    try { await v.rec.stop(); } catch { /* already stopped */ }
-  }
-
-  async function toggleMic() {
-    if (voiceRef.current) { await stopVoice(true); return; }
-    let rec;
-    try {
-      rec = await startStreamingRecorder();
-    } catch {
-      toast('Microphone not available — allow mic access in Windows Settings, or check your headset / buds connection.', 'error');
-      return;
-    }
-    const v = { rec, committed: 0, busy: false, fails: 0, timer: null, levelTimer: null, noted: false };
-    voiceRef.current = v;
-    setVoiceOn(true);
-    v.timer = setInterval(() => { flushVoiceChunk(v, false); }, 2800);
-    v.levelTimer = setInterval(() => { if (voiceRef.current === v) setMicLevel(Math.min(1, v.rec.recentPeak() * 2.4)); }, 300);
   }
 
   function removeRefImage(i) {
@@ -359,7 +280,6 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
 
   async function generate() {
     if (busy) return;
-    if (voiceRef.current) await stopVoice(true); // sending ends voice mode, keeping the last words
     if (!prompt.trim() && !refImages.length) { toast('Write a prompt first.', 'warn'); return; }
     if (mode === 'edit' && !refImages.length) { toast('Edit mode needs a reference image — add one with the + button in the gen box.', 'warn'); return; }
     if (selectionMode === 'manual' && (!manualProvider || !manualModel)) { toast('In Manual mode, select a provider and a model to test first.', 'warn'); return; }
@@ -573,23 +493,10 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
                   title="Add reference images — add or paste up to 4" onClick={() => fileRef.current && fileRef.current.click()}>
                   <Plus size={16} />
                 </button>
-                <button className={`w-8 h-8 rounded-full grid place-items-center border transition-colors shrink-0 ${voiceOn ? 'bg-rose-500 border-rose-500 text-white animate-pulse' : 'border-line bg-white text-[#23402c] hover:bg-panel'}`}
-                  title={voiceOn ? 'Stop voice mode' : 'Speak your prompt — uses your default mic, or your buds/headset when connected'} onClick={toggleMic}>
-                  <Mic size={15} />
-                </button>
-                {voiceOn && (
-                  <span className="flex items-end gap-[2px] h-3.5 shrink-0" title="Mic level — these bars should move when you speak">
-                    {[0.12, 0.3, 0.5, 0.72, 0.92].map((t, i) => (
-                      <span key={i} className={`w-[3px] rounded-sm transition-all duration-150 ${micLevel >= t ? 'bg-rose-500' : 'bg-line'}`} style={{ height: `${5 + i * 2.5}px` }} />
-                    ))}
-                  </span>
-                )}
                 <span className="text-[11px] text-mute truncate">
-                  {voiceOn
-                    ? 'Listening… speak — your words appear in the box. Tap the mic or press send when done.'
-                    : refImages.length
-                      ? `${refImages.length} image${refImages.length > 1 ? 's' : ''} attached — a vision model turns them + your prompt into the generation prompt.`
-                      : 'Add or paste images as reference · Ctrl+Enter to generate.'}
+                  {refImages.length
+                    ? `${refImages.length} image${refImages.length > 1 ? 's' : ''} attached — a vision model turns them + your prompt into the generation prompt.`
+                    : 'Add or paste images as reference · Ctrl+Enter to generate.'}
                 </span>
                 <button onClick={busy ? cancel : generate} title={busy ? 'Stop generating' : 'Generate image'}
                   className="ml-auto w-10 h-10 rounded-full grid place-items-center text-white shadow-md shadow-green-600/25 transition-transform hover:scale-105 active:scale-95 shrink-0"

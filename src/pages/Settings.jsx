@@ -147,7 +147,7 @@ export default function Settings({ config, settings, onSettings, onRefresh }) {
                           <RotateCcw size={13} />
                         </button>
                       )}
-                      <button className="btn-ghost !p-1.5 !border-rose-500/40 !text-rose-600 shrink-0" title="Delete this model"
+                      <button className="btn-ghost btn-danger !p-1.5 !border-rose-500/40 !text-rose-600 shrink-0" title="Delete this model"
                         onClick={() => setConfirmDelete({ providerId: p.id, modelId: m.id, modelName: m.name })}>
                         <Trash2 size={13} />
                       </button>
@@ -202,7 +202,7 @@ export default function Settings({ config, settings, onSettings, onRefresh }) {
         </label>
         <div className="flex flex-wrap gap-2">
           <button className="btn-ghost" onClick={async () => { const r = await api.exportConfig(); if (r.ok) toast('Configuration exported (no credentials included).', 'success'); }}>Export configuration</button>
-          <button className="btn-ghost !border-rose-500/50 !text-rose-200" onClick={() => setConfirmClear(true)}>Clear history</button>
+          <button className="btn-ghost btn-danger" onClick={() => setConfirmClear(true)}>Clear history</button>
         </div>
         <div>
           <label className="label">Restore previous configuration</label>

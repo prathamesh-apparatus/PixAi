@@ -80,7 +80,22 @@ select.input { appearance: none; }
 .badge-bad { @apply chip text-rose-700 border-rose-600/40 bg-rose-500/10; }
 .badge-info { @apply chip text-green-700 border-green-600/40 bg-green-500/10; }
 .badge-mute { @apply chip text-[#4b6350] border-line bg-panel2; }
-.pill { @apply inline-flex items-center gap-1.5 rounded-xl bg-panel2 border border-line px-3 py-2 text-sm; }
+.pill { @apply inline-flex items-center gap-1.5 rounded-xl bg-panel2 border border-line px-3 py-2 text-sm; transition: all 0.18s ease; }
+.pill:hover { transform: translateY(-1px); box-shadow: 0 6px 16px -8px rgba(20, 83, 45, 0.35); }
+.pill:active { transform: translateY(0) scale(0.98); }
+/* Destructive actions (Ray): Delete / Clear buttons turn RED on hover —
+   red tint, red border, red icon that pops slightly, soft red shadow. */
+.btn-danger { transition: all 0.18s ease; }
+.btn-danger svg { transition: transform 0.18s ease, color 0.18s ease; }
+.btn-danger:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.12) !important;
+  border-color: rgba(244, 63, 94, 0.55) !important;
+  color: #e11d48 !important;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px -8px rgba(225, 29, 72, 0.55);
+}
+.btn-danger:hover:not(:disabled) svg { color: #e11d48 !important; transform: scale(1.18); }
+.btn-danger:active:not(:disabled) { transform: translateY(0) scale(0.96); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

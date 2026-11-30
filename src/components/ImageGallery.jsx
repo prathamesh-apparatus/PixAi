@@ -33,7 +33,7 @@ export default function ImageGallery({ records, onChanged, onRegenerate, onPrevi
                 <button className="btn-ghost !px-2 !py-1" title="Copy prompt" onClick={() => { navigator.clipboard.writeText(r.prompt); toast('Prompt copied.', 'success'); }}><Copy size={14} /></button>
                 <button className="btn-ghost !px-2 !py-1" title="Copy image — paste anywhere with Ctrl+V" onClick={async () => { const x = await api.copyImage(r.id); if (x && x.ok) toast('Image copied — paste it anywhere with Ctrl+V.', 'success'); else toast('Could not copy that image.', 'error'); }}><Images size={14} /></button>
                 <button className="btn-ghost !px-2 !py-1" title="Regenerate" onClick={() => onRegenerate && onRegenerate(r)}><RefreshCw size={14} /></button>
-                <button className="btn-ghost !px-2 !py-1 ml-auto" title="Delete" onClick={() => { setDeleteFileToo(false); setConfirmDelete(r); }}><Trash2 size={14} className="text-rose-300" /></button>
+                <button className="btn-ghost btn-danger !px-2 !py-1 ml-auto" title="Delete" onClick={() => { setDeleteFileToo(false); setConfirmDelete(r); }}><Trash2 size={14} className="text-rose-400" /></button>
               </div>
             </div>
           </div>

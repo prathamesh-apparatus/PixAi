@@ -66,7 +66,7 @@ export default function ImagePreview({ record, onRegenerate, onFavoriteChanged, 
         <span className="badge-mute hidden sm:inline-flex">{new Date(record.created_at).toLocaleString()}</span>
         <button className="btn-ghost !px-2.5 !py-1.5" onClick={() => setFull(true)} title="Full screen preview"><Maximize2 size={14} /></button>
         {onClear && (
-          <button className="btn-ghost !px-2.5 !py-1.5" onClick={onClear} title="Clear the stage (the image stays in History and Documents)">
+          <button className="btn-ghost btn-danger !px-2.5 !py-1.5" onClick={onClear} title="Clear the stage (the image stays in History and Documents)">
             <X size={14} />
           </button>
         )}

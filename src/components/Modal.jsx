@@ -25,7 +25,7 @@ export function Confirm({ title, message, confirmLabel = 'Confirm', danger, onCo
       <p className="text-sm text-slate-600 leading-relaxed">{message}</p>
       <div className="flex justify-end gap-2 mt-5">
         <button className="btn-ghost" onClick={onCancel}>Cancel</button>
-        <button className={danger ? 'btn-ghost !border-rose-500/60 !text-rose-200' : 'btn-primary'} onClick={onConfirm}>{confirmLabel}</button>
+        <button className={danger ? 'btn-ghost btn-danger' : 'btn-primary'} onClick={onConfirm}>{confirmLabel}</button>
       </div>
     </Modal>
   );

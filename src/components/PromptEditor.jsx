@@ -17,7 +17,7 @@ export default function PromptEditor({ value, onChange, history, compact = false
         <label className="label !mb-0">{minimal ? '' : 'Prompt'}</label>
         <div className="flex gap-1">
           <button className="btn-ghost !px-2 !py-1 !text-xs" title="Copy prompt" onClick={() => { navigator.clipboard.writeText(value || ''); toast('Prompt copied.', 'success'); }}><Copy size={13} /></button>
-          <button className="btn-ghost !px-2 !py-1 !text-xs" title="Clear prompt" onClick={() => onChange('')}><Eraser size={13} /></button>
+          <button className="btn-ghost btn-danger !px-2 !py-1 !text-xs" title="Clear prompt" onClick={() => onChange('')}><Eraser size={13} /></button>
           <button className="btn-ghost !px-2 !py-1 !text-xs" onClick={() => setShowExamples((s) => !s)}><Lightbulb size={13} /> Examples</button>
         </div>
       </div>
