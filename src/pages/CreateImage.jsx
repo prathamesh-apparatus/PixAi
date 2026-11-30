@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Wand2, Square, Pencil, ChevronsUp, Sparkles, Shuffle, Image as ImageIcon, Clapperboard, Camera, Sun, Shirt, Plus, X, Send, Mic } from 'lucide-react';
 import PromptEditor from '../components/PromptEditor';
+import Modal from '../components/Modal';
 import ImagePreview from '../components/ImagePreview';
 import { api } from '../services/api';
 import { useToast } from '../components/Toasts';
@@ -63,6 +64,7 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
   const [status, setStatus] = useState('');
   const [result, setResult] = useState(null);
   const [stageRecord, setStageRecord] = useState(null);
+  const [regenAsk, setRegenAsk] = useState(null); // record waiting on "edit the prompt first?"
   const [recent, setRecent] = useState([]);
   const [lastUsed, setLastUsed] = useState('');
   // Manual override (Ray's testing mode): pick an exact provider + model and
@@ -374,18 +376,35 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
     }
   }
 
+  function recordSettings(r) {
+    try { return typeof r.settings === 'string' ? JSON.parse(r.settings || '{}') : (r.settings || {}); } catch { return {}; }
+  }
+  /** The user's own words for a record (saved at generation time), or
+   *  the stored final prompt for older records. */
+  function editablePromptOf(r) { return recordSettings(r).userPrompt || r.prompt; }
+
+  /** Regenerate (Ray): ASK first — edit the prompt, or regenerate now.
+   *  "Edit first" loads the user's original words into the gen box and
+   *  puts the image on stage; he edits, then presses send himself. */
+  function regenerateRecord(r) {
+    if (busy || !r) return;
+    setRegenAsk(r);
+  }
+
+  function regenEditFirst() {
+    const r = regenAsk; setRegenAsk(null);
+    if (!r) return;
+    setPrompt(editablePromptOf(r));
+    setStageRecord(r);
+    toast('Prompt loaded in the box — edit it, then press the send button to generate.', 'info');
+  }
+
   /** Regenerate = run it again right now, with the record's own model first
    *  and the auto order as fallback. */
-  async function regenerateRecord(r) {
+  async function doRegenerate(r) {
     if (busy || !r) return;
-    let s = {};
-    try { s = typeof r.settings === 'string' ? JSON.parse(r.settings || '{}') : (r.settings || {}); } catch { s = {}; }
-    // Ray: Regenerate must give the prompt back for editing — load the
-    // user's ORIGINAL words (saved in the record's settings at generation
-    // time), not the machine-enhanced paragraph. Older records without
-    // one fall back to the stored prompt.
-    setPrompt(s.userPrompt || r.prompt);
-    toast('Regenerating — its prompt is back in the box below, edit it and press send for a changed version.', 'info');
+    const s = recordSettings(r);
+    setPrompt(editablePromptOf(r));
     setBusy(true); cancelRef.current = false; setStatus('');
     try {
       const out = await runAuto(r.prompt, s, { providerId: r.provider_id, modelId: r.model_id }, { category: classifyCategory(r.prompt, 'generate') });
@@ -618,6 +637,17 @@ export default function CreateImage({ config, settings, onConfigRefresh, prefill
         </div>
       </div>
 
+      {regenAsk && (
+        <Modal title="Regenerate this image?" onClose={() => setRegenAsk(null)}>
+          <p className="text-sm text-slate-600 leading-relaxed">Regenerate with the same prompt — or edit the prompt first, then generate your changed version?</p>
+          <div className="mt-3 border border-line bg-panel px-3 py-2 text-xs text-slate-600 leading-relaxed max-h-24 overflow-y-auto" style={{ borderRadius: 10 }}>{editablePromptOf(regenAsk)}</div>
+          <div className="flex flex-wrap justify-end gap-2 mt-5">
+            <button className="btn-ghost" onClick={() => setRegenAsk(null)}>Cancel</button>
+            <button className="btn-ghost" onClick={regenEditFirst}>Edit prompt first</button>
+            <button className="btn-primary" onClick={() => { const r = regenAsk; setRegenAsk(null); doRegenerate(r); }}>Regenerate now</button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
