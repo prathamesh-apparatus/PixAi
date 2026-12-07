@@ -39,6 +39,28 @@ describe('excel importer', () => {
     expect(parsed.warnings.some((w) => /unrecognized Model Type/i.test(w))).toBe(true);
   });
 
+  it('skips the retired free Recraft model but keeps the paid Recraft model', () => {
+    const buf = workbookBuffer([
+      row({ provider: 'OpenRouter Team', adapter: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'or-key', providerStatus: 'Active', model: 'Recraft Free', vendorId: 'recraft/recraft-v4.1-flash-v2:free', modelStatus: 'Active', type: 'Image Generation' }),
+      row({ model: 'Recraft Paid', vendorId: 'recraft/recraft-v4.1-flash-v2', modelStatus: 'Active', type: 'Image Generation' }),
+      cfRow(),
+    ]);
+    const parsed = parseWorkbook(buf);
+    const orProvider = parsed.providers.find((p) => p.id === 'openrouter-team');
+    expect(orProvider.models.map((m) => m.vendorModelId)).toEqual(['recraft/recraft-v4.1-flash-v2']);
+    expect(parsed.stats.imageModelCount).toBe(2);
+    expect(parsed.warnings.some((w) => /retired/i.test(w) && /recraft\/recraft-v4\.1-flash-v2:free/i.test(w))).toBe(true);
+  });
+
+  it('a provider left with no models after the retired skip is not created', () => {
+    const buf = workbookBuffer([
+      row({ provider: 'OpenRouter Team', adapter: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'or-key', providerStatus: 'Active', model: 'Recraft Free', vendorId: 'recraft/recraft-v4.1-flash-v2:free', modelStatus: 'Active', type: 'Image Generation' }),
+    ]);
+    const parsed = parseWorkbook(buf);
+    expect(parsed.providers).toHaveLength(0);
+    expect(parsed.stats.imageModelCount).toBe(0);
+  });
+
   it('classifies the workbook image labels case/space/hyphen tolerantly', () => {
     expect(classifyModelType('Image Generation')).toBe('image');
     expect(classifyModelType('Text to Image generation')).toBe('image');

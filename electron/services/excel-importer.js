@@ -20,6 +20,22 @@
 const XLSX = require('xlsx');
 const { resolveAdapter } = require('../adapters/registry');
 
+/**
+ * Retired image models — vendor model IDs (lowercase) that are known dead
+ * and must never be imported, from a workbook upload or from the bundled
+ * seed workbook on a fresh install. A model lands here only after a live
+ * check proves its provider has no endpoint for it — never on suspicion.
+ *
+ *  - recraft/recraft-v4.1-flash-v2:free — OpenRouter answers 'No endpoint
+ *    found for model recraft/recraft-v4.1-flash-v2:free' (confirmed
+ *    2026-11-28). The PAID recraft/recraft-v4.1-flash-v2 (no ':free'
+ *    suffix) is a different model and is NOT retired: adding it to the
+ *    workbook brings Recraft back. Removing an entry here re-admits it.
+ */
+const RETIRED_VENDOR_MODEL_IDS = new Set([
+  'recraft/recraft-v4.1-flash-v2:free',
+]);
+
 const HEADER_ALIASES = {
   providerAccount: ['provideraccount', 'provider', 'account', 'providername', 'provideraccountname'],
   adapter: ['vendoradapter', 'adapter', 'vendor', 'vendortype', 'provideradapter', 'vendoradaptertype'],
@@ -240,6 +256,13 @@ function parseWorkbook(buffer, sourceFileName = 'workbook.xlsx') {
       warnings.push(`Row ${r + 1}: model "${modelName || vendorModelId}" has an unrecognized Model Type "${modelType || '(blank)'}" — not imported as an image model. Please review.`);
       continue;
     }
+    if (RETIRED_VENDOR_MODEL_IDS.has(String(vendorModelId || '').toLowerCase())) {
+      // Proved dead at the provider (see RETIRED_VENDOR_MODEL_IDS): never
+      // import it, so a fresh install never offers a model that cannot
+      // generate. The paid twin of the same model is unaffected.
+      warnings.push(`Row ${r + 1}: model "${vendorModelId}" is retired — its provider reports no endpoint for it — skipped. Add the paid model to the workbook to bring it back.`);
+      continue;
+    }
 
     const providerId = slugify(providerFields.providerAccount);
     if (!providersById.has(providerId)) {
@@ -401,4 +424,4 @@ function diffInventory(currentConfig, parsed, existingKeys = {}) {
   return d;
 }
 
-module.exports = { parseWorkbook, diffInventory, classifyModelType, slugify, isActiveStatus, normalizeHeader };
+module.exports = { parseWorkbook, diffInventory, classifyModelType, slugify, isActiveStatus, normalizeHeader, RETIRED_VENDOR_MODEL_IDS };
